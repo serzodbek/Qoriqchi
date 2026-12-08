@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Qo'riqchi</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: kuchli, lekin do'stona — guruh egasining shaxsiy yordamchisi
+   IDEA: tungi binafsha osmon: qora fon, binafsha-pushti nur, yumshoq shisha kartalar
+   PICTURE: bugungi xulosa kartasi — gradient ichida jonli chiziqli grafik
+   COLOUR: #09080f fon, #15131f kartalar, binafsha #8b5cf6 → pushti #ec4899 urg'u
+   TYPE: Onest */
+:root{--bg:#09080f;--card:#15131f;--card2:#1d1a2b;--line:rgba(255,255,255,.07);--ink:#f4f2fb;--muted:#9a95ad;--dim:#625d75;
+  --v:#8b5cf6;--p:#ec4899;--g:linear-gradient(135deg,#a78bfa 0%,#8b5cf6 40%,#ec4899 100%);--ok:#34d399;--bad:#fb7185;--warn:#fbbf24;--r:24px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;min-width:0}
+html,body{background:var(--bg)}
+body{font-family:Onest,-apple-system,system-ui,sans-serif;color:var(--ink);min-height:100vh;padding-bottom:calc(104px + env(safe-area-inset-bottom));overflow-x:hidden;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(80% 40% at 85% -5%,rgba(139,92,246,.22),transparent 60%),radial-gradient(60% 30% at 0% 0%,rgba(236,72,153,.12),transparent 60%),var(--bg)}
+.wrap{max-width:520px;margin:0 auto;padding:14px 16px 0}
+.page{display:none}.page.on{display:block;animation:in .35s cubic-bezier(.2,.9,.3,1)}
+.page.sub.on{animation:sl .35s cubic-bezier(.2,.9,.3,1)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sl{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+
+/* sarlavha */
+.top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.top .hi{flex:1}.top .hi span{display:block;font-size:13px;color:var(--muted);font-weight:500}.top .hi b{display:block;font-size:19px;font-weight:700}
+.gsw{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:99px;background:var(--card);border:1px solid var(--line);cursor:pointer;max-width:170px}
+.gsw .ga{width:30px;height:30px;border-radius:50%;font-size:13px}
+.gsw b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me{position:relative;width:44px;height:44px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;font-weight:700;color:#fff;cursor:pointer}
+.me img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.me .st{position:absolute;right:-4px;bottom:-4px;width:22px;height:22px;border-radius:50%;background:var(--bg);display:grid;place-items:center}
+.me .st .pe{width:18px;height:18px}
+.ga{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;flex-shrink:0}
+.h1{font-size:28px;font-weight:800;letter-spacing:-.5px;margin:2px 2px 4px}
+.lead{color:var(--muted);font-size:14px;margin:0 2px 18px}
+.sec{display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:700;margin:24px 2px 12px}
+.sec a{font-size:13px;color:#c4b5fd;font-weight:600;cursor:pointer}
+
+/* bugungi xulosa */
+.sum{position:relative;overflow:hidden;border-radius:28px;padding:20px;color:#fff;isolation:isolate;
+  background:radial-gradient(120% 90% at 100% 0%,rgba(236,72,153,.75),transparent 55%),linear-gradient(140deg,#7c3aed 0%,#6d28d9 45%,#4c1d95 100%);box-shadow:0 24px 50px -22px rgba(139,92,246,.75)}
+.sum .lbl{font-size:13px;font-weight:600;opacity:.85}
+.sum .big{font-size:44px;font-weight:800;letter-spacing:-1.5px;line-height:1.05;margin:6px 0 2px}
+.sum .big small{font-size:16px;font-weight:600;opacity:.85;letter-spacing:0}
+.sum svg{position:absolute;left:0;right:0;bottom:62px;width:100%;height:70px;z-index:-1;opacity:.55}
+.sum .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:40px}
+.sum .chips div{background:rgba(255,255,255,.14);backdrop-filter:blur(8px);border-radius:16px;padding:10px 12px}
+.sum .chips b{display:block;font-size:18px;font-weight:700}.sum .chips span{font-size:11.5px;opacity:.85}
+
+/* statistika */
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sc{background:var(--card);border-radius:22px;padding:14px;border:1px solid var(--line)}
+.sc .row1{display:flex;align-items:center;justify-content:space-between}
+.ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;font-size:19px;flex-shrink:0}
+.i1{background:rgba(139,92,246,.18)}.i2{background:rgba(236,72,153,.16)}.i3{background:rgba(52,211,153,.14)}.i4{background:rgba(251,191,36,.14)}.i5{background:rgba(96,165,250,.16)}.i6{background:rgba(251,113,133,.15)}
+.sc b{display:block;font-size:26px;font-weight:800;letter-spacing:-.5px;margin-top:12px}
+.sc span{font-size:12.5px;color:var(--muted)}
+.tr{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(52,211,153,.13);color:var(--ok)}
+.tr.dn{background:rgba(251,113,133,.14);color:var(--bad)}
+
+/* funksiya kartalari */
+.fx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.f{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;cursor:pointer;text-align:left;color:inherit;font:inherit;display:flex;flex-direction:column;gap:12px;min-height:132px;transition:transform .25s cubic-bezier(.3,1.5,.5,1),border-color .2s}
+.f:active{transform:scale(.96)}
+.f.w{grid-column:1/-1;flex-direction:row;align-items:center;min-height:0}
+.f b{display:block;font-size:15px;font-weight:700}.f small{display:block;font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.35}
+.f .x{flex:1}
+.f .dot{position:absolute;top:16px;right:16px;font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:99px;background:rgba(52,211,153,.13);color:var(--ok)}
+.f .dot.off{background:rgba(255,255,255,.06);color:var(--dim)}
+.f .dot.n{background:var(--p);color:#fff}
+.f .chev{color:var(--dim);font-size:20px}
+
+/* umumiy elementlar */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:10px}
+.card h3{font-size:15.5px;font-weight:700}
+.hint{font-size:13px;color:var(--muted);line-height:1.45}
+.ph{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+.back{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:22px;cursor:pointer;flex-shrink:0}
+.back:active{transform:scale(.92)}
+.ph h1{font-size:22px;font-weight:800}.ph p{font-size:13px;color:var(--muted);margin-top:2px}
+.lbl{font-size:12.5px;font-weight:700;color:var(--muted);margin:20px 4px 10px;text-transform:uppercase;letter-spacing:.7px}
+.r{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.card .r:first-child{padding-top:0}.card .r:last-child{border-bottom:0;padding-bottom:0}
+.r .x{flex:1}.r b{display:block;font-size:14.5px;font-weight:600}.r small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.35}
+.r.tap{cursor:pointer}
+.sw{position:relative;width:48px;height:29px;border-radius:99px;background:#2b2838;flex-shrink:0;cursor:pointer;transition:background .25s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4);transition:transform .3s cubic-bezier(.3,1.5,.5,1)}
+.sw.on{background:var(--g)}.sw.on::after{transform:translateX(19px)}
+.seg{display:flex;gap:4px;background:var(--bg);padding:4px;border-radius:16px;margin-top:12px}
+.seg button{flex:1;border:0;background:none;border-radius:12px;padding:10px 4px;font:600 13px inherit;color:var(--muted);cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--card2);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(167,139,250,.45)}
+.rng{display:flex;align-items:center;gap:12px;margin-top:12px}
+.rng input{flex:1;accent-color:var(--v);height:28px}
+.rng b{min-width:70px;text-align:right;font-weight:700;color:#c4b5fd}
+.in{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 15px;color:var(--ink);font:500 16px inherit;outline:0;transition:border-color .2s}
+.in:focus{border-color:var(--v)}
+textarea.in{resize:vertical;min-height:110px;line-height:1.45}
+.add{display:flex;gap:8px;margin-top:10px}.add .in{flex:1}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;border:0;border-radius:18px;font:700 15px inherit;color:#fff;cursor:pointer;
+  background:var(--g);box-shadow:0 14px 30px -14px rgba(139,92,246,.9);transition:transform .2s cubic-bezier(.3,1.5,.5,1)}
+.btn:active{transform:scale(.97)}
+.btn.sm{width:auto;min-height:50px;padding:0 18px;border-radius:16px}
+.btn.gh{background:var(--card2);box-shadow:none;color:var(--ink)}
+.chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:8px 8px 8px 13px;border-radius:99px;background:var(--card2);font-size:13.5px;font-weight:600}
+.chip button{border:0;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.08);color:var(--muted);cursor:pointer}
+.mini3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.mini3 div{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 8px;text-align:center}
+.mini3 b{display:block;font-size:22px;font-weight:800}.mini3 span{font-size:11.5px;color:var(--muted);font-weight:600}
+.pv{margin-top:14px;padding:14px;border-radius:20px;background:#0e1621}
+.bub{max-width:90%;background:#182533;border-radius:18px 18px 18px 6px;padding:10px 13px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:#e9eef5}
+.bub .nm{display:block;color:#c4b5fd;font-weight:700;font-size:13px;margin-bottom:3px}
+.bub em{display:block;text-align:right;font-style:normal;font-size:11px;color:#7f93a7;margin-top:4px}
+.kb{max-width:90%;display:grid;gap:4px;margin-top:4px}
+.kb div{text-align:center;padding:10px;border-radius:12px;background:rgba(24,37,51,.85);color:#e9eef5;font-weight:600;font-size:13.5px}
+.it{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px;margin-bottom:8px}
+.it .t{display:flex;align-items:center;gap:12px}.it .t .x{flex:1}
+.it .t b{display:block;font-size:15px;font-weight:700}.it .t span{display:block;font-size:12.5px;color:var(--muted)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+.acts button{border:0;border-radius:14px;padding:11px;font:600 13px inherit;cursor:pointer;background:var(--card2);color:var(--ink)}
+.acts .y{background:var(--g);color:#fff}.acts .n{color:var(--bad)}
+.it.done{opacity:.5}.res{margin-top:10px;font-size:13px;font-weight:700;color:#c4b5fd}
+.tg{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.tg span{font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:99px;background:var(--card2);color:var(--muted)}
+.tg .g{color:var(--ok)}.tg .b{color:var(--bad)}
+.bars{display:flex;align-items:flex-end;gap:5px;height:120px;margin-top:16px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;height:100%}
+.bars i{display:block;width:100%;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#a78bfa,#6d28d9);min-height:3px}
+.bars div:last-child i{background:var(--g)}
+.bars span{font-size:10.5px;color:var(--dim);font-weight:600}
+.lb{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.lb:last-child{border-bottom:0}.lb .x{flex:1}.lb b{font-size:14.5px}.lb .pos{width:24px;text-align:center;font-weight:700;color:var(--muted)}
+.lb .v{font-weight:700;color:#c4b5fd}
+.post{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;margin-bottom:10px}
+.post .h{display:flex;align-items:center;gap:10px}
+.post .h .x{flex:1}.post .h b{font-size:14.5px}.post .h span{display:block;font-size:12.5px;color:var(--muted)}
+.post p{margin:12px 0;padding:12px;border-radius:14px;background:var(--bg);font-size:14px;line-height:1.45;color:#d9d4ea;white-space:pre-wrap;max-height:88px;overflow:hidden}
+.post .tg{margin-top:0}
+.post .ed{display:flex;gap:6px;margin-top:12px}
+.post .ed button{flex:1;border:0;border-radius:12px;padding:10px;font:600 13px inherit;background:var(--card2);color:var(--ink);cursor:pointer}
+.post.off{opacity:.55}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pick button{border:0;border-radius:99px;padding:9px 14px;font:600 13px inherit;background:var(--bg);color:var(--muted);cursor:pointer;box-shadow:inset 0 0 0 1px var(--line)}
+.pick button.on{color:#fff;background:rgba(139,92,246,.25);box-shadow:inset 0 0 0 1px var(--v)}
+.empty{padding:26px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:22px;font-weight:500}
+.clean{display:flex;align-items:center;gap:14px;padding:16px;border-radius:22px;margin-bottom:10px;background:linear-gradient(135deg,rgba(251,113,133,.14),rgba(139,92,246,.1));border:1px solid rgba(251,113,133,.25)}
+.clean .x{flex:1}.clean b{display:block;font-size:22px;font-weight:800}.clean span{font-size:12.5px;color:var(--muted)}
+
+/* pastki menyu */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:0 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 45%)}
+nav .n{max-width:496px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);padding:7px;border-radius:28px;background:rgba(21,19,31,.9);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line)}
+nav button{position:relative;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0 6px;border-radius:21px;color:var(--dim);font:600 10.5px inherit;cursor:pointer;transition:color .25s}
+nav button .e{font-size:21px;line-height:1;filter:grayscale(1);opacity:.6;transition:all .35s cubic-bezier(.3,1.5,.5,1)}
+nav button.on{color:#fff}
+nav button.on .e{filter:none;opacity:1;transform:translateY(-2px) scale(1.18)}
+nav button.on::before{content:"";position:absolute;inset:0;border-radius:21px;background:linear-gradient(135deg,rgba(139,92,246,.32),rgba(236,72,153,.22));box-shadow:inset 0 0 0 1px rgba(167,139,250,.35);z-index:-1}
+nav .bd{position:absolute;top:3px;right:calc(50% - 20px);min-width:17px;height:17px;padding:0 5px;border-radius:99px;background:var(--p);color:#fff;font:700 10px/17px inherit;font-style:normal}
+
+/* varaq, toast, splash */
+#sh{position:fixed;inset:0;z-index:50;visibility:hidden}
+#sh.on{visibility:visible}
+#sh .bg{position:absolute;inset:0;background:rgba(4,3,8,.7);opacity:0;transition:opacity .3s;backdrop-filter:blur(3px)}
+#sh.on .bg{opacity:1}
+#sh .box{position:absolute;left:0;right:0;bottom:0;max-width:540px;margin:0 auto;max-height:88vh;overflow:auto;background:#13111c;border:1px solid var(--line);border-bottom:0;border-radius:30px 30px 0 0;
+  padding:10px 16px calc(22px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .42s cubic-bezier(.2,1,.3,1)}
+#sh.on .box{transform:none}
+#sh .grab{width:40px;height:5px;border-radius:9px;background:#2b2838;margin:0 auto 16px}
+#sh h2{font-size:20px;font-weight:800;margin-bottom:14px}
+.gl{display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;cursor:pointer}
+.gl.cur{background:var(--card2);box-shadow:inset 0 0 0 1px rgba(167,139,250,.4)}
+.gl .x{flex:1}.gl b{display:block;font-weight:700}.gl span{font-size:12.5px;color:var(--muted)}
+.toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-160%);z-index:60;max-width:90%;text-align:center;padding:12px 20px;border-radius:99px;background:var(--g);color:#fff;font-weight:700;font-size:14px;box-shadow:0 12px 30px rgba(0,0,0,.5);transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
+.toast.on{transform:translate(-50%,0)}
+#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(60% 40% at 50% 40%,rgba(139,92,246,.35),transparent 70%),var(--bg);transition:opacity .5s,visibility .5s}
+#splash.off{opacity:0;visibility:hidden}
+#splash .lg{width:118px;height:118px;border-radius:38px;display:grid;place-items:center;font-size:58px;background:var(--g);box-shadow:0 24px 60px -16px rgba(139,92,246,.9);animation:pop .8s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes pop{from{transform:scale(.4) rotate(-12deg);opacity:0}to{transform:none;opacity:1}}
+#splash h1{font-size:34px;font-weight:800;margin-top:24px;animation:in .6s .25s both}
+#splash p{color:var(--muted);margin-top:6px;animation:in .6s .4s both}
+.note{font-size:12px;color:var(--dim);text-align:center;margin-top:18px}
+.pe{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.22em;line-height:1}
+.pe svg,.pe img,.pe video{width:100%!important;height:100%!important;display:block;object-fit:contain}
+</style>
+</head>
+<body>
+<div id="splash"><div class="lg">🛡</div><h1>Qo'riqchi</h1><p>Guruhlaringiz — bitta joyda</p></div>
+<div class="toast" id="toast"></div>
+
+<div class="wrap">
+<!-- ═══════════ ASOSIY ═══════════ -->
+<section class="page on" id="home">
+  <div class="top">
+    <div class="me" id="me">S</div>
+    <div class="hi"><span id="greet">Xayrli kun</span><b id="meName">—</b></div>
+    <div class="gsw" id="gsw"><div class="ga" id="gsA">K</div><b id="gsN">—</b></div>
+  </div>
+
+  <div class="sum">
+    <div class="lbl">Bugun guruhlaringizda</div>
+    <div class="big"><span id="sNew">0</span> <small>yangi a'zo</small></div>
+    <svg viewBox="0 0 300 70" preserveAspectRatio="none" id="spark"></svg>
+    <div class="chips">
+      <div><b id="sSpam">0</b><span>🧹 spam o'chirildi</span></div>
+      <div><b id="sJoin">0</b><span>📥 zayavka qabul</span></div>
+      <div><b id="sSub">0</b><span>📢 obuna bo'ldi</span></div>
+    </div>
+  </div>
+
+  <div class="sec">Statistika <a id="stAll">batafsil ›</a></div>
+  <div class="stats" id="stats"></div>
+
+  <div class="sec">Funksiyalar</div>
+  <div class="fx" id="fx"></div>
+  <p class="note" id="demo"></p>
+</section>
+
+<!-- ═══════════ HIMOYA ═══════════ -->
+<section class="page" id="protect">
+  <h1 class="h1">Himoya</h1><p class="lead">Spam, reklama va soxta akkauntlardan</p>
+  <div class="lbl" style="margin-top:0">Spam va reklama</div>
+  <div class="card" id="spamL"></div>
+  <div class="card"><h3>🤬 Taqiqlangan so'zlar</h3><p class="hint" style="margin-top:4px">Shu so'zlar bor xabar o'chiriladi</p>
+    <div class="chips2" id="words"></div>
+    <div class="add"><input class="in" id="wIn" placeholder="Yangi so'z…" maxlength="40"><button class="btn sm" id="wAdd">Qo'shish</button></div></div>
+  <div class="lbl">Nakrutka va bot akkauntlar</div>
+  <div class="clean"><div class="ic i6">🧟</div><div class="x"><b id="deadN">0</b><span>o'lik va o'chirilgan akkaunt topildi</span></div><button class="btn sm" id="cleanBtn">Tozalash</button></div>
+  <div class="card" id="fakeL"></div>
+</section>
+
+<!-- ═══════════ OBUNA ═══════════ -->
+<section class="page" id="force">
+  <h1 class="h1">Majburiy obuna</h1><p class="lead">Avval obuna — keyin guruhda yozish</p>
+  <div class="card"><div class="r"><div class="x"><b>Majburiy obuna</b><small>Obuna bo'lmagan a'zoning xabari o'chiriladi</small></div><div class="sw" id="fOn"></div></div></div>
+  <div class="mini3" id="fSt"></div>
+  <div class="lbl">Kanal va guruhlar</div>
+  <div class="card" id="fList"></div>
+  <div class="add" style="margin-top:0"><input class="in" id="fIn" placeholder="@kanal yoki @guruh" maxlength="40"><button class="btn sm" id="fAdd">Qo'shish</button></div>
+  <p class="hint" style="margin:8px 4px 0">Bot har birida admin bo'lishi kerak.</p>
+  <div class="lbl">Ogohlantirish xabari</div>
+  <div class="card"><textarea class="in" id="fTxt" maxlength="500"></textarea><p class="hint" style="margin-top:8px">{ism} — a'zo ismi</p>
+    <div class="pv"><div class="bub" id="fPv"></div><div class="kb" id="fKb"></div></div></div>
+</section>
+
+<!-- ═══════════ ZAYAVKA ═══════════ -->
+<section class="page" id="join">
+  <h1 class="h1">Zayavkalar</h1><p class="lead">Qo'shilish so'rovlarini avtomatik qabul qilish</p>
+  <div class="card"><div class="r"><div class="x"><b>Avto qabul qilish</b><small>So'rovlarni bot o'zi qabul qiladi</small></div><div class="sw" id="jOn"></div></div></div>
+  <div class="mini3" id="jSt"></div>
+  <div class="card"><h3>📈 Oxirgi 7 kun</h3><div class="bars" id="jBars"></div></div>
+  <div class="lbl">Qanday qabul qilinsin</div>
+  <div class="card"><div class="seg" id="jMode" style="margin-top:0"><button data-v="all">✅ Hammasi</button><button data-v="check">🤖 Tekshirib</button><button data-v="manual">👮 Qo'lda</button></div>
+    <p class="hint" id="jHint" style="margin-top:10px"></p>
+    <div id="jDelayBox"><h3 style="margin-top:16px">⏱ Kechiktirish</h3><div class="seg" id="jDelay"><button data-v="0">Darhol</button><button data-v="1">1 daq</button><button data-v="5">5 daq</button><button data-v="60">1 soat</button></div></div></div>
+  <div class="card"><div class="r"><div class="x"><b>💌 Qabul qilinganga xabar</b><small>Botdan shaxsiy xabar keladi — reklama uchun qulay</small></div><div class="sw" id="jDm"></div></div>
+    <div id="jDmBox"><textarea class="in" id="jDmTxt" maxlength="600" style="margin-top:14px"></textarea>
+    <div class="pv"><div class="bub" id="jDmPv"></div></div></div></div>
+  <div class="lbl">Kutayotganlar <span id="jN"></span></div>
+  <div id="jList"></div>
+  <button class="btn gh" id="jAll" style="margin-top:4px">✅ Hammasini qabul qilish</button>
+</section>
+
+<!-- ═══════════ AVTO XABAR ═══════════ -->
+<section class="page" id="posts">
+  <h1 class="h1">Avto xabar</h1><p class="lead">Guruhlarga belgilangan vaqtda xabar yuborish</p>
+  <div class="mini3" id="pSt"></div>
+  <button class="btn" id="pNew" style="margin-bottom:14px">➕ Yangi avto xabar</button>
+  <div id="pList"></div>
+</section>
+
+<!-- ═══════════ ICHKI: STATISTIKA ═══════════ -->
+<section class="page sub" id="stat">
+  <div class="ph"><button class="back">‹</button><div><h1>📊 Statistika</h1><p>Barcha guruhlaringiz bo'yicha</p></div></div>
+  <div class="seg" id="stM" style="margin:0 0 10px"><button data-m="members" class="on">👥 A'zolar</button><button data-m="joins">📥 Zayavka</button><button data-m="spam">🧹 Spam</button></div>
+  <div class="card"><h3 id="stH">—</h3><p class="hint" id="stS"></p><div class="bars" id="stBars" style="height:150px"></div></div>
+  <div class="lbl">Guruhlar bo'yicha</div>
+  <div class="card" id="stG"></div>
+</section>
+
+<!-- ═══════════ ICHKI: ODAM QO'SHISH ═══════════ -->
+<section class="page sub" id="adds">
+  <div class="ph"><button class="back">‹</button><div><h1>👥 Odam qo'shish</h1><p>Kim guruhga nechta odam qo'shgani</p></div></div>
+  <div class="card"><div class="r"><div class="x"><b>Majburiy odam qo'shish</b><small>Yangi a'zo yozishi uchun avval odam qo'shishi kerak</small></div><div class="sw" id="aOn"></div></div>
+    <div id="aBox"><div class="rng"><input type="range" min="1" max="20" id="aR"><b id="aV">3 ta</b></div>
+    <div class="pv"><div class="bub" id="aPv"></div></div></div></div>
+  <div class="lbl">Eng ko'p qo'shganlar</div>
+  <div class="card" id="aTop"></div>
+  <button class="btn gh" id="aReset">🔄 Hisobni yangidan boshlash</button>
+</section>
+
+<!-- ═══════════ ICHKI: SALOMLASHUV ═══════════ -->
+<section class="page sub" id="wel">
+  <div class="ph"><button class="back">‹</button><div><h1>👋 Salomlashuv va qoidalar</h1><p>Yangi a'zoga avtomatik xabar</p></div></div>
+  <div class="card"><div class="r"><div class="x"><b>Salomlashuv xabari</b><small>Har bir yangi a'zoga</small></div><div class="sw" id="wOn"></div></div></div>
+  <div class="card"><h3>Salomlashuv matni</h3><textarea class="in" id="wTxt" maxlength="800" style="margin-top:10px"></textarea><p class="hint" style="margin-top:8px">{ism} · {guruh} · {soni}</p>
+    <div class="pv"><div class="bub" id="wPv"></div><div class="kb"><div>📜 Qoidalar</div></div></div></div>
+  <div class="card"><h3>📜 Qoidalar</h3><textarea class="in" id="rTxt" maxlength="1500" style="margin-top:10px;min-height:150px"></textarea></div>
+  <div class="card"><div class="r"><div class="x"><b>🧹 Xizmat xabarlarini o'chirish</b><small>"X qo'shildi", "X chiqdi"</small></div><div class="sw" id="svc"></div></div></div>
+</section>
+</div>
+
+<nav><div class="n">
+  <button class="on" data-p="home"><span class="e">🏠</span>Asosiy</button>
+  <button data-p="protect"><span class="e">🛡</span>Himoya</button>
+  <button data-p="force"><span class="e">📢</span>Obuna</button>
+  <button data-p="join"><span class="e">📥</span>Zayavka<i class="bd" id="jBd"></i></button>
+  <button data-p="posts"><span class="e">⏰</span>Avto xabar</button>
+</div></nav>
+
+<div id="sh"><div class="bg" id="shBg"></div><div class="box"><div class="grab"></div><div id="shB"></div></div></div>
+
+<script>
+{
+const tg=window.Telegram?.WebApp, DEMO=!tg?.initData;
+if(tg){ tg.ready(); tg.expand(); tg.setHeaderColor?.("#09080f"); tg.setBackgroundColor?.("#09080f"); tg.disableVerticalSwipes?.(); }
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const N=n=>Number(n||0).toLocaleString("ru-RU");
+const hap=t=>tg?.HapticFeedback?.notificationOccurred?.(t), tick=()=>tg?.HapticFeedback?.selectionChanged?.();
+function toast(t){ const e=$("toast"); e.textContent=t; e.classList.add("on"); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove("on"),2200); }
+const ok=t=>{ hap("success"); toast(t||"✅ Saqlandi"); };
+const CL=[["#a78bfa","#7c3aed"],["#f9a8d4","#db2777"],["#6ee7b7","#059669"],["#fcd34d","#d97706"],["#93c5fd","#2563eb"],["#fda4af","#e11d48"]];
+const hsh=s=>{ let h=7; for(const c of String(s)) h=(h*31+c.charCodeAt(0))>>>0; return h; };
+const col=s=>{ const [a,b]=CL[hsh(s)%CL.length]; return `background:linear-gradient(150deg,${a},${b})`; };
+const av=(n,c="ga")=>`<div class="${c}" style="${col(n)}">${esc((String(n).replace(/[^\p{L}\p{N}]/gu,"")[0]||"?").toUpperCase())}</div>`;
+const ago=m=>m<60?m+" daq":m<1440?Math.floor(m/60)+" soat":Math.floor(m/1440)+" kun";
+const sw=(id,on)=>$(id).classList.toggle("on",!!on);
+
+/* ══════ Namuna ma'lumotlar (bot ulanganda serverdan keladi) ══════ */
+const days=(base,k)=>[...Array(30)].map((_,i)=>Math.max(0,Math.round(base*(.55+i/40)+Math.sin(i*k)*base*.25)));
+const NM=["Dilnoza","Jasur","Madina","Sardor","Nilufar","Bekzod","Shahzoda","Aziz"];
+const mk=(name,mem,i)=>({name,mem,
+  spam:{links:true,ads:true,forward:i===0,flood:true,mention:false,media:false},words:["reklama","kazino","stavka"],
+  fake:{on:i!==2,nophoto:true,newacc:true,arabic:true,premium:false,dead:[37,12,0][i]},
+  force:{on:i!==2,list:i===0?[{t:"kanal",id:"@Kitobai",n:1240},{t:"guruh",id:"@kitobxonlar_chat",n:310}]:i===1?[{t:"kanal",id:"@toshkent_news",n:420}]:[],wait:[86,21,0][i],del:[532,140,0][i],
+    txt:"⚠️ {ism}, guruhda yozish uchun avval quyidagilarga obuna bo'ling 👇"},
+  add:{on:i===0,need:3},
+  join:{auto:i!==2,mode:"check",delay:0,dm:{on:true,txt:"🎉 Tabriklaymiz, {ism}! «{guruh}» guruhiga qabul qilindingiz.\nKanalimizga ham qo'shiling: @Kitobai"},
+    today:[46,18,0][i],week:[281,112,0][i],total:[5240,1930,34][i],pending:i===2?[]:[
+      {n:"Akmal Rahimov",u:"akmal_r",m:2,photo:true,acc:"3 yil",ok:true},{n:"CRYPTO PROFIT",u:null,m:4,photo:false,acc:"2 kun",ok:false},{n:"Zuhra",u:"zuhra_07",m:11,photo:true,acc:"1 yil",ok:true}]},
+  wel:{on:true,txt:"👋 Assalomu alaykum, {ism}!\n«{guruh}» guruhiga xush kelibsiz 🎉\nBiz endi {soni} kishimiz."},rules:"1. Reklama taqiqlanadi\n2. Haqorat taqiqlanadi\n3. Bir-biringizni hurmat qiling",svc:true,
+  d:{members:days([24,9,1][i],.7),joins:days([46,18,0][i],.9),spam:days([37,12,4][i],1.3)},
+  today:{spam:[37,12,4][i],new:[24,9,1][i],sub:[63,17,0][i]}});
+const G=[mk("Kitobxonlar | Muhokama",4820,0),mk("Toshkent IT hamjamiyati",1930,1),mk("Oilaviy guruh",34,2)];
+const POSTS=[{id:1,txt:"📚 Kitobai botimizda kitob yutib oling!\n💎 Do'stlaringizni taklif qiling — reytingda birinchi bo'ling 👇",btn:"📚 Botni ochish",every:"6",time:"",groups:[0,1],pin:false,delPrev:true,on:true,sent:128},
+  {id:2,txt:"☀️ Xayrli tong, aziz a'zolar! Bugun ham faol bo'lamiz 💪",btn:"",every:"day",time:"08:00",groups:[0],pin:false,delPrev:false,on:true,sent:41},
+  {id:3,txt:"📢 Haftalik e'lon: yakshanba kuni onlayn uchrashuv bo'ladi!",btn:"",every:"week",time:"18:00",groups:[0,1,2],pin:true,delPrev:true,on:false,sent:6}];
+let cur=0; const g=()=>G[cur];
+let BOT="QoriqchiBot";
+const API=(p,b)=>fetch("/api/"+p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:tg.initData,...b})}).then(r=>r.json()).catch(()=>({ok:false,error:"Internet yo'q"}));
+const act=async(a,b)=>{ if(DEMO) return {ok:true}; const r=await API("action",{a,gid:g()?.id,...b}); if(!r.ok){ hap("error"); toast("❌ "+(r.error||"Xato")); } return r; };
+
+/* ══════ Navigatsiya ══════ */
+const PARENT={stat:"home",adds:"home",wel:"home"};
+let page="home";
+window.go=p=>{ if(!$(p)) return; page=p; const tab=PARENT[p]||p;
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===tab));
+  document.querySelectorAll(".page").forEach(s=>s.classList.toggle("on",s.id===p));
+  window.scrollTo(0,0); tick(); draw(); if(tg?.BackButton) PARENT[p]?tg.BackButton.show():tg.BackButton.hide(); };
+const back=()=>go(PARENT[page]||"home");
+tg?.BackButton?.onClick?.(back);
+document.querySelectorAll(".back").forEach(b=>b.onclick=back);
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.p));
+const sheet=h=>{ $("shB").innerHTML=h; $("sh").classList.add("on"); }, close=()=>$("sh").classList.remove("on");
+$("shBg").onclick=close;
+$("gsw").onclick=()=>{ sheet(`<h2>Guruhni tanlang</h2>${G.map((x,i)=>`<div class="gl ${i===cur?"cur":""}" data-g="${i}">${av(x.name)}<div class="x"><b>${esc(x.name)}</b><span>${N(x.mem)} a'zo</span></div>${i===cur?'<b style="color:#c4b5fd">✓</b>':""}</div>`).join("")}
+  <button class="btn" id="addG" style="margin-top:12px">➕ Botni yangi guruhga qo'shish</button>`);
+  $("shB").querySelectorAll("[data-g]").forEach(r=>r.onclick=()=>{ cur=+r.dataset.g; close(); tick(); toast(g().name); draw(); });
+  $("addG").onclick=()=>{ const u=`https://t.me/${BOT}?startgroup=true&admin=delete_messages+restrict_members+invite_users+pin_messages`; tg?.openTelegramLink?tg.openTelegramLink(u):toast("Telegramda guruh tanlash oynasi ochiladi"); }; };
+
+/* ══════ ASOSIY ══════ */
+const U=(()=>{ const u=tg?.initDataUnsafe?.user; return u?{name:[u.first_name,u.last_name].filter(Boolean).join(" "),photo:u.photo_url}:{name:"Siz",photo:null}; })();
+const sum=k=>G.reduce((a,x)=>a+x.today[k],0);
+function spark(arr){ const mx=Math.max(1,...arr), pts=arr.map((v,i)=>[i/(arr.length-1)*300,64-v/mx*56]);
+  const d=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+  return `<defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d} L300 70 L0 70Z" fill="url(#sg)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`; }
+function drawHome(){
+  const h=new Date().getHours(); $("greet").textContent=h<11?"Xayrli tong ☀️":h<17?"Xayrli kun 👋":"Xayrli kech 🌙";
+  $("meName").textContent=U.name; const me=$("me"); me.innerHTML=U.photo?`<img src="${esc(U.photo)}" alt="">`:esc(U.name[0].toUpperCase()); if(!U.photo) me.setAttribute("style",col(U.name));
+  if(window.ME_STATUS){ me.insertAdjacentHTML("beforeend",`<span class="st"><span class="pe" data-pe="${esc(window.ME_STATUS)}"></span></span>`); me.querySelectorAll(".pe").forEach(peFill); }
+  $("gsA").outerHTML=av(g().name).replace('class="ga"','class="ga" id="gsA"'); $("gsN").textContent=g().name;
+  $("sNew").textContent=N(sum("new")); $("sSpam").textContent=N(sum("spam")); $("sJoin").textContent=N(G.reduce((a,x)=>a+x.join.today,0)); $("sSub").textContent=N(sum("sub"));
+  const all=[...Array(14)].map((_,i)=>G.reduce((a,x)=>a+x.d.members[16+i],0)); $("spark").innerHTML=spark(all);
+  const ds=(k,o)=>G.reduce((a,x)=>a+(x.d[k][x.d[k].length-1-o]||0),0);
+  const tr=(a,b)=>{ if(!b) return ""; const p=Math.round((a-b)/b*100); return `<span class="tr ${p<0?"dn":""}">${p<0?"▼":"▲"} ${Math.abs(p)}%</span>`; };
+  const mem=G.reduce((a,x)=>a+x.mem,0), subs=G.reduce((a,x)=>a+x.force.list.reduce((b,c)=>b+c.n,0),0), jt=G.reduce((a,x)=>a+x.join.total,0);
+  $("stats").innerHTML=[["i1","👥","Guruhlar",G.length,""],["i2","🙋","A'zolar",N(mem),tr(ds("members",0),ds("members",1))],["i3","📢","Obunachilar",N(subs),""],["i4","📥","Zayavkalar",N(jt),tr(ds("joins",0),ds("joins",1))]]
+    .map(([c,e,t,v,d])=>`<div class="sc"><div class="row1"><div class="ic ${c}">${e}</div>${d}</div><b>${v}</b><span>${t}</span></div>`).join("");
+  const x=g(), pend=x.join.pending.filter(p=>!p.done).length, act=POSTS.filter(p=>p.on).length;
+  const F=[["protect","i6","🛡","Himoya",`${Object.values(x.spam).filter(Boolean).length}/6 yoqilgan`,true],
+    ["force","i2","📢","Majburiy obuna",x.force.list.length?x.force.list.map(l=>l.id).join(", "):"kanal yo'q",x.force.on],
+    ["join","i4","📥","Zayavkalar",x.join.auto?"avto qabul":"qo'lda",x.join.auto,pend],
+    ["posts","i5","⏰","Avto xabar",`${act} ta faol xabar`,act>0],
+    ["adds","i3","👥","Odam qo'shish",x.add.on?`majburiy: ${x.add.need} ta`:"hisob yuritiladi",x.add.on],
+    ["wel","i1","👋","Salomlashuv",x.wel.on?"yoqilgan":"o'chiq",x.wel.on]];
+  $("fx").innerHTML=F.map(([go,c,e,t,s,on,n])=>`<button class="f" data-go="${go}"><div class="ic ${c}">${e}</div><span class="dot ${n?"n":on?"":"off"}">${n?n+" yangi":on?"yoqilgan":"o'chiq"}</span><div><b>${t}</b><small>${esc(s)}</small></div></button>`).join("")
+    +`<button class="f w" data-go="protect"><div class="ic i6">🧟</div><div class="x"><b>Nakrutkadan himoya</b><small>${x.fake.dead} ta o'lik akkaunt · bot va soxta akkauntlar filtri</small></div><span class="chev">›</span></button>`
+    +`<button class="f w" data-go="stat"><div class="ic i1">📊</div><div class="x"><b>Statistika</b><small>A'zolar, zayavkalar va spam — 30 kun</small></div><span class="chev">›</span></button>`;
+  $("fx").querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
+  const bd=$("jBd"), tot=G.reduce((a,y)=>a+y.join.pending.filter(p=>!p.done).length,0); bd.textContent=tot; bd.style.display=tot?"":"none";
+}
+$("stAll").onclick=()=>go("stat");
+
+/* ══════ HIMOYA ══════ */
+const SPAM=[["links","🔗","Havolalar","t.me, http… havolali xabarlar"],["ads","📣","Reklama","@username va reklama matnlari"],["forward","↪️","Forward","boshqa joydan uzatilgan xabarlar"],
+  ["flood","🌊","Flood","ketma-ket ko'p yozganni jim qilish"],["mention","🔔","Ommaviy belgilash","ko'p odamni @ bilan chaqirish"],["media","🖼","Media cheklovi","yangi a'zolarga rasm/video taqiq"]];
+const FAKE=[["nophoto","📸","Rasmsiz akkauntlar","profil rasmi yo'q — tekshiriladi"],["newacc","🆕","Yangi ochilgan akkauntlar","1 haftadan yosh akkauntlar"],
+  ["arabic","🈲","Begona ismli spamerlar","arab, xitoy belgili ismlar"],["premium","⭐","Premium aniqlash","premium a'zolarga belgi qo'yish"]];
+function rows(list,obj,box){ $(box).innerHTML=list.map(([k,e,t,s])=>`<div class="r"><div class="ic i1" style="background:var(--card2)">${e}</div><div class="x"><b>${t}</b><small>${s}</small></div><div class="sw ${obj[k]?"on":""}" data-k="${k}"></div></div>`).join("");
+  $(box).querySelectorAll(".sw").forEach(s=>s.onclick=()=>{ obj[s.dataset.k]=!obj[s.dataset.k]; s.classList.toggle("on"); hap("success"); toast(obj[s.dataset.k]?"✅ Yoqildi":"⏸ O'chirildi"); }); }
+function drawProtect(){ const x=g(); rows(SPAM,x.spam,"spamL"); rows(FAKE,x.fake,"fakeL"); $("deadN").textContent=x.fake.dead;
+  $("cleanBtn").disabled=DEMO&&!x.fake.dead;
+  $("words").innerHTML=x.words.map((w,i)=>`<span class="chip">${esc(w)}<button data-i="${i}">✕</button></span>`).join("")||`<span class="hint">Hali so'z yo'q</span>`;
+  $("words").querySelectorAll("button").forEach(b=>b.onclick=()=>{ x.words.splice(+b.dataset.i,1); draw(); }); }
+$("wAdd").onclick=()=>{ const w=$("wIn").value.trim().toLowerCase(); if(!w) return; if(!g().words.includes(w)) g().words.push(w); $("wIn").value=""; ok("✅ Qo'shildi"); draw(); };
+$("wIn").onkeydown=e=>{ if(e.key==="Enter") $("wAdd").click(); };
+$("cleanBtn").onclick=async()=>{ if(!DEMO){ if((await act("clean")).ok) ok("🧹 Tekshiruv boshlandi — natija botga keladi"); return; } const n=g().fake.dead; if(!n) return; g().fake.dead=0; ok(`🧹 ${n} ta o'lik akkaunt chiqarildi`); draw(); };
+
+/* ══════ MAJBURIY OBUNA ══════ */
+function drawForce(){ const f=g().force; sw("fOn",f.on);
+  $("fSt").innerHTML=`<div><b style="color:#c4b5fd">${N(f.list.reduce((a,c)=>a+c.n,0))}</b><span>obuna bo'ldi</span></div><div><b>${N(f.wait)}</b><span>kutmoqda</span></div><div><b>${N(f.del)}</b><span>xabar o'chirildi</span></div>`;
+  $("fList").innerHTML=f.list.map((c,i)=>`<div class="r"><div class="ic ${c.t==="kanal"?"i2":"i5"}">${c.t==="kanal"?"📢":"👥"}</div><div class="x"><b>${esc(c.id)}</b><small>${c.t} · ${N(c.n)} kishi obuna bo'ldi</small></div><button class="chip" data-i="${i}" style="border:0;color:var(--bad);cursor:pointer;padding:8px 12px">O'chirish</button></div>`).join("")||`<p class="hint">Hali kanal yoki guruh qo'shilmagan</p>`;
+  $("fList").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{ f.list.splice(+b.dataset.i,1); ok("🗑 Olib tashlandi"); draw(); });
+  if(document.activeElement!==$("fTxt")) $("fTxt").value=f.txt;
+  $("fPv").innerHTML=`<span class="nm">🛡 Qo'riqchi</span>${esc(f.txt.replace(/\{ism\}/g,"Jasur"))}<em>hozir</em>`;
+  $("fKb").innerHTML=f.list.map(c=>`<div>${c.t==="kanal"?"📢":"👥"} ${esc(c.id)}</div>`).join("")+"<div>✅ Tekshirish</div>"; }
+$("fOn").onclick=()=>{ g().force.on=!g().force.on; ok(g().force.on?"📢 Yoqildi":"⏸ O'chirildi"); draw(); };
+$("fAdd").onclick=()=>{ let c=$("fIn").value.trim().replace(/^https?:\/\/t\.me\//,""); if(!c) return; if(!c.startsWith("@")) c="@"+c;
+  if(!/^@[A-Za-z0-9_]{4,32}$/.test(c)){ hap("error"); toast("❌ Username noto'g'ri"); return; }
+  if(!g().force.list.some(l=>l.id===c)) g().force.list.push({t:/chat|guruh|group/i.test(c)?"guruh":"kanal",id:c,n:0}); $("fIn").value=""; ok("✅ Qo'shildi"); draw(); };
+$("fTxt").oninput=()=>{ g().force.txt=$("fTxt").value; drawForce(); };
+
+/* ══════ ZAYAVKA ══════ */
+const JH={all:"Hamma so'rov qabul qilinadi.",check:"Bot va soxta akkauntlar rad etiladi, qolganlar qabul qilinadi.",manual:"Har bir so'rovni o'zingiz qabul qilasiz."};
+function bars(arr,labels,box){ const mx=Math.max(1,...arr); $(box).innerHTML=arr.map((v,i)=>`<div><i style="height:${Math.max(3,v/mx*100)}%"></i><span>${labels[i]}</span></div>`).join(""); }
+const WD=["Du","Se","Ch","Pa","Ju","Sh","Ya"];
+function drawJoin(){ const j=g().join; sw("jOn",j.auto);
+  $("jSt").innerHTML=`<div><b style="color:#c4b5fd">${N(j.today)}</b><span>bugun</span></div><div><b>${N(j.week)}</b><span>7 kunda</span></div><div><b>${N(j.total)}</b><span>jami</span></div>`;
+  const wk=g().d.joins.slice(-7), td=new Date().getDay(); bars(wk,wk.map((_,i)=>WD[(((td-(6-i))%7+7)%7+6)%7]),"jBars");
+  $("jMode").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===j.mode)); $("jHint").textContent=JH[j.mode];
+  $("jDelayBox").style.display=j.mode==="manual"?"none":""; $("jDelay").querySelectorAll("button").forEach(b=>b.classList.toggle("on",+b.dataset.v===j.delay));
+  sw("jDm",j.dm.on); $("jDmBox").style.display=j.dm.on?"":"none"; if(document.activeElement!==$("jDmTxt")) $("jDmTxt").value=j.dm.txt;
+  $("jDmPv").innerHTML=`<span class="nm">🛡 Qo'riqchi</span>${esc(j.dm.txt.replace(/\{ism\}/g,"Jasur").replace(/\{guruh\}/g,g().name))}<em>hozir</em>`;
+  const P=j.pending, pn=P.filter(p=>!p.done).length; $("jN").textContent=pn?`· ${pn}`:"";
+  $("jList").innerHTML=P.map((x,i)=>`<div class="it ${x.done?"done":""}"><div class="t">${av(x.n)}<div class="x"><b>${esc(x.n)}</b><span>${x.u?"@"+esc(x.u):"username yo'q"} · ${ago(x.m)} oldin</span></div></div>
+    <div class="tg"><span class="${x.photo?"g":"b"}">${x.photo?"📸 rasm bor":"📸 rasm yo'q"}</span><span>🗓 ${x.acc}</span><span class="${x.ok?"g":"b"}">${x.ok?"✅ ishonchli":"⚠️ shubhali"}</span></div>
+    ${x.done?`<div class="res">✓ ${x.done}</div>`:`<div class="acts"><button class="y" data-i="${i}" data-a="y">Qabul qilish</button><button class="n" data-i="${i}" data-a="n">Rad etish</button></div>`}</div>`).join("")||`<div class="empty">Kutayotgan zayavka yo'q 🎉</div>`;
+  $("jList").querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{ const x=P[+b.dataset.i]; if(!(await act(b.dataset.a==="y"?"approve":"decline",{uid:x.uid})).ok) return; x.done=b.dataset.a==="y"?"Qabul qilindi":"Rad etildi"; if(b.dataset.a==="y"){ j.today++; j.week++; j.total++; } ok("✅ "+x.done); draw(); });
+  $("jAll").style.display=pn>1?"":"none"; }
+$("jOn").onclick=()=>{ g().join.auto=!g().join.auto; ok(g().join.auto?"📥 Avto qabul yoqildi":"⏸ O'chirildi"); draw(); };
+$("jMode").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; g().join.mode=b.dataset.v; ok(); draw(); };
+$("jDelay").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; g().join.delay=+b.dataset.v; ok(); draw(); };
+$("jDm").onclick=()=>{ g().join.dm.on=!g().join.dm.on; hap("success"); draw(); };
+$("jDmTxt").oninput=()=>{ g().join.dm.txt=$("jDmTxt").value; drawJoin(); };
+$("jAll").onclick=async()=>{ if(!(await act("approve_all")).ok) return; const j=g().join; let n=0; j.pending.forEach(p=>{ if(!p.done){ p.done="Qabul qilindi"; j.today++; j.week++; j.total++; n++; } }); ok(`✅ ${n} kishi qabul qilindi`); draw(); };
+
+/* ══════ AVTO XABAR ══════ */
+const EV={"1":"har soatda","3":"har 3 soatda","6":"har 6 soatda","12":"har 12 soatda",day:"har kuni",week:"har hafta"};
+const when=p=>EV[p.every]+(p.time?` · ${p.time}`:"");
+function drawPosts(){ const act=POSTS.filter(p=>p.on);
+  $("pSt").innerHTML=`<div><b style="color:#c4b5fd">${act.length}</b><span>faol</span></div><div><b>${N(POSTS.reduce((a,p)=>a+p.sent,0))}</b><span>yuborildi</span></div><div><b>${act.length?"14:00":"—"}</b><span>keyingisi</span></div>`;
+  $("pList").innerHTML=POSTS.map((p,i)=>`<div class="post ${p.on?"":"off"}"><div class="h"><div class="ic i5">⏰</div><div class="x"><b>${when(p)}</b><span>${p.groups.map(k=>esc(G[k].name)).join(", ")}</span></div><div class="sw ${p.on?"on":""}" data-t="${i}"></div></div>
+    <p>${esc(p.txt)}</p><div class="tg">${p.btn?`<span>🔘 ${esc(p.btn)}</span>`:""}${p.pin?"<span>📌 mahkamlanadi</span>":""}${p.delPrev?"<span>🧹 eskisi o'chadi</span>":""}<span>📨 ${p.sent} marta</span></div>
+    <div class="ed"><button data-e="${i}">✏️ Tahrirlash</button><button data-s="${i}">🚀 Hozir yuborish</button></div></div>`).join("")||`<div class="empty">Hali avto xabar yo'q</div>`;
+  $("pList").querySelectorAll("[data-t]").forEach(s=>s.onclick=()=>{ const p=POSTS[+s.dataset.t]; p.on=!p.on; ok(p.on?"▶️ Yoqildi":"⏸ To'xtatildi"); draw(); });
+  $("pList").querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>editPost(+b.dataset.e));
+  $("pList").querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{ const p=POSTS[+b.dataset.s]; if(!DEMO) await flush(); const r=await act("send_post",{id:p.id}); if(!r.ok) return; p.sent++; ok(`🚀 ${DEMO?p.groups.length:r.n} ta guruhga yuborildi`); draw(); }); }
+function editPost(i){
+  const p=i==null?{id:Date.now(),txt:"",btn:"",every:"day",time:"09:00",groups:[cur],pin:false,delPrev:true,on:true,sent:0}:{...POSTS[i],groups:[...POSTS[i].groups]};
+  sheet(`<h2>${i==null?"Yangi avto xabar":"Tahrirlash"}</h2>
+    <textarea class="in" id="eT" maxlength="2000" placeholder="Xabar matni…">${esc(p.txt)}</textarea>
+    <div class="lbl">Tugma (ixtiyoriy)</div><input class="in" id="eB" placeholder="📚 Kanalga o'tish | https://t.me/kanal" maxlength="300" value="${esc(p.btn)}">
+    <div class="lbl">Qachon yuborilsin</div>
+    <div class="pick" id="eE">${Object.entries(EV).map(([k,t])=>`<button data-v="${k}" class="${p.every===k?"on":""}">${t}</button>`).join("")}</div>
+    <div id="eTimeBox" style="margin-top:10px"><input class="in" id="eTime" type="time" value="${p.time||"09:00"}"></div>
+    <div class="lbl">Qaysi guruhlarga</div>
+    <div class="pick" id="eG">${G.map((x,k)=>`<button data-v="${k}" class="${p.groups.includes(k)?"on":""}">${esc(x.name)}</button>`).join("")}</div>
+    <div class="card" style="margin-top:14px"><div class="r"><div class="x"><b>📌 Mahkamlash</b><small>Xabar guruh tepasiga pin qilinadi</small></div><div class="sw ${p.pin?"on":""}" id="ePin"></div></div>
+      <div class="r"><div class="x"><b>🧹 Eskisini o'chirish</b><small>Yangisi kelganda oldingisi o'chadi</small></div><div class="sw ${p.delPrev?"on":""}" id="eDel"></div></div></div>
+    <div class="pv"><div class="bub" id="ePv"></div><div class="kb" id="ePvK"></div></div>
+    <div style="display:grid;grid-template-columns:${i==null?"1fr":"1fr 1fr"};gap:8px;margin-top:14px">${i==null?"":'<button class="btn gh" id="eX" style="color:var(--bad)">🗑 O\'chirish</button>'}<button class="btn" id="eS">💾 Saqlash</button></div>`);
+  const pv=()=>{ $("ePv").innerHTML=`<span class="nm">🛡 Qo'riqchi</span>${esc($("eT").value||"Xabar matni…")}<em>${$("eTime").value||"hozir"}</em>`; $("ePvK").innerHTML=$("eB").value?`<div>${esc($("eB").value.split("|")[0].trim())}</div>`:""; };
+  const tb=()=>{ $("eTimeBox").style.display=["day","week"].includes(p.every)?"":"none"; };
+  $("eT").oninput=pv; $("eB").oninput=pv; $("eTime").oninput=pv; pv(); tb();
+  $("eE").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; p.every=b.dataset.v; $("eE").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); tb(); tick(); };
+  $("eG").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; const k=+b.dataset.v; p.groups=p.groups.includes(k)?p.groups.filter(x=>x!==k):[...p.groups,k]; b.classList.toggle("on"); tick(); };
+  $("ePin").onclick=()=>{ p.pin=!p.pin; sw("ePin",p.pin); }; $("eDel").onclick=()=>{ p.delPrev=!p.delPrev; sw("eDel",p.delPrev); };
+  $("eS").onclick=()=>{ p.txt=$("eT").value.trim(); p.btn=$("eB").value.trim(); p.time=["day","week"].includes(p.every)?$("eTime").value:"";
+    if(!p.txt){ hap("error"); toast("✍️ Xabar matnini yozing"); return; } if(!p.groups.length){ hap("error"); toast("👥 Kamida bitta guruh tanlang"); return; }
+    if(i==null) POSTS.unshift(p); else POSTS[i]=p; close(); ok(i==null?"✅ Avto xabar qo'shildi":"💾 Saqlandi"); draw(); };
+  const x=$("eX"); if(x) x.onclick=()=>{ POSTS.splice(i,1); close(); ok("🗑 O'chirildi"); draw(); };
+}
+$("pNew").onclick=()=>editPost(null);
+
+/* ══════ STATISTIKA ══════ */
+let stM="members";
+function drawStat(){ const lab={members:"yangi a'zo",joins:"zayavka",spam:"spam o'chirildi"}[stM];
+  const arr=[...Array(14)].map((_,i)=>G.reduce((a,x)=>a+x.d[stM][16+i],0)), tot=arr.reduce((a,b)=>a+b,0);
+  $("stH").textContent=`${N(tot)} ${lab}`; $("stS").textContent="Oxirgi 14 kun, barcha guruhlar";
+  bars(arr,arr.map((_,i)=>i%2?"":new Date(Date.now()-(13-i)*864e5).getDate()),"stBars");
+  $("stG").innerHTML=G.map(x=>{ const v=x.d[stM].slice(-14).reduce((a,b)=>a+b,0); return `<div class="lb">${av(x.name)}<div class="x"><b>${esc(x.name)}</b><span class="hint" style="display:block">${N(x.mem)} a'zo</span></div><span class="v">${N(v)}</span></div>`; }).join(""); }
+$("stM").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; stM=b.dataset.m; $("stM").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); tick(); drawStat(); };
+
+/* ══════ ODAM QO'SHISH ══════ */
+function drawAdds(){ const a=g().add; sw("aOn",a.on); $("aBox").style.display=a.on?"":"none"; $("aR").value=a.need; $("aV").textContent=a.need+" ta";
+  $("aPv").innerHTML=`<span class="nm">🛡 Qo'riqchi</span>👋 Jasur, guruhda yozish uchun avval ${a.need} ta do'stingizni guruhga qo'shing.\nQo'shdingiz: 1/${a.need}<em>hozir</em>`;
+  const P=DEMO?NM.map((n,i)=>({n,v:Math.max(0,48-i*6-(i%3)*3)})):(g().top||[]);
+  $("aTop").innerHTML=P.map((p,i)=>`<div class="lb"><span class="pos">${["🥇","🥈","🥉"][i]||i+1}</span>${av(p.n)}<div class="x"><b>${esc(p.n)}</b></div><span class="v">${p.v} kishi</span></div>`).join("")||`<p class="hint">Hali hech kim odam qo'shmagan</p>`; }
+$("aOn").onclick=()=>{ g().add.on=!g().add.on; ok(g().add.on?"👥 Majburiy qo'shish yoqildi":"⏸ O'chirildi"); draw(); };
+$("aR").oninput=()=>{ g().add.need=+$("aR").value; drawAdds(); }; $("aR").onchange=()=>ok();
+$("aReset").onclick=async()=>{ if((await act("reset_adds")).ok){ if(g().top) g().top=[]; ok("🔄 Hisob yangidan boshlandi"); draw(); } };
+
+/* ══════ SALOMLASHUV ══════ */
+function drawWel(){ const x=g(); sw("wOn",x.wel.on); sw("svc",x.svc); if(document.activeElement!==$("wTxt")) $("wTxt").value=x.wel.txt; if(document.activeElement!==$("rTxt")) $("rTxt").value=x.rules;
+  $("wPv").innerHTML=`<span class="nm">🛡 Qo'riqchi</span>${esc(x.wel.txt.replace(/\{ism\}/g,"Jasur").replace(/\{guruh\}/g,x.name).replace(/\{soni\}/g,N(x.mem)))}<em>hozir</em>`; }
+$("wOn").onclick=()=>{ g().wel.on=!g().wel.on; hap("success"); draw(); }; $("svc").onclick=()=>{ g().svc=!g().svc; hap("success"); draw(); };
+$("wTxt").oninput=()=>{ g().wel.txt=$("wTxt").value; drawWel(); }; $("rTxt").oninput=()=>{ g().rules=$("rTxt").value; };
+
+/* ── 💎 Premium emoji: Telegram custom emoji'larni Web App'da animatsiyasi bilan ko'rsatish ── */
+const PE={map:{},re:null,cache:{},MAX:60,lib:null};
+function peSet(map){ PE.map=map||{}; const k=Object.keys(PE.map).sort((a,b)=>b.length-a.length);
+  PE.re=k.length?new RegExp(k.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|"),"g"):null; peScan(); }
+function peLib(){ return PE.lib||(PE.lib=new Promise((ok,no)=>{ if(window.lottie) return ok(window.lottie); const s=document.createElement("script");
+  s.src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js"; s.onload=()=>ok(window.lottie); s.onerror=no; document.head.appendChild(s); })); }
+function peGet(id){ return PE.cache[id]||(PE.cache[id]=fetch("/emoji/"+id).then(async r=>{ if(!r.ok) throw 0; const t=r.headers.get("content-type")||"";
+  if(t.includes("json")) return {k:"l",d:await r.json()}; return {k:t.includes("video")?"v":"i",u:URL.createObjectURL(await r.blob())}; })); }
+async function peFill(el){ try{ const f=await peGet(el.dataset.pe); if(!el.isConnected) return; el.textContent=""; el.classList.add("pe-on");
+  if(f.k==="l"){ const L=await peLib(); L.loadAnimation({container:el,renderer:"svg",loop:true,autoplay:true,animationData:f.d}); }
+  else if(f.k==="v"){ const v=document.createElement("video"); Object.assign(v,{src:f.u,autoplay:true,loop:true,muted:true,playsInline:true}); v.setAttribute("playsinline",""); el.appendChild(v); }
+  else { const i=document.createElement("img"); i.src=f.u; i.alt=""; el.appendChild(i); } }catch(e){} }
+function peScan(){ if(!PE.re) return; let live=document.querySelectorAll(".pe").length; if(live>=PE.MAX) return;
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>{ const p=n.parentElement;
+    if(!p||p.closest("script,style,textarea,input,.pe,#toast,title,option")) return NodeFilter.FILTER_REJECT; PE.re.lastIndex=0; return PE.re.test(n.data)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT; }});
+  const nodes=[]; while(w.nextNode()) nodes.push(w.currentNode);
+  for(const n of nodes){ if(live>=PE.MAX) break; const f=document.createDocumentFragment(); let last=0, m; PE.re.lastIndex=0;
+    while((m=PE.re.exec(n.data))&&live<PE.MAX){ f.append(n.data.slice(last,m.index)); const s=document.createElement("span"); s.className="pe"; s.dataset.pe=PE.map[m[0]]; s.textContent=m[0];
+      f.append(s); live++; peFill(s); last=m.index+m[0].length; }
+    f.append(n.data.slice(last)); n.replaceWith(f); } }
+let peT; new MutationObserver(()=>{ if(!PE.re) return; clearTimeout(peT); peT=setTimeout(peScan,80); }).observe(document.body,{childList:true,subtree:true,characterData:true});
+
+
+function draw(){ drawHome(); drawProtect(); drawForce(); drawJoin(); drawPosts(); drawStat(); drawAdds(); drawWel(); }
+/* ══════ Bot bilan bog'lanish: yuklash va avto saqlash ══════ */
+const EDIT=x=>JSON.stringify({spam:x.spam,words:x.words,fake:x.fake,force:{on:x.force.on,list:x.force.list.map(l=>({t:l.t,id:l.id})),txt:x.force.txt},
+  add:x.add,join:{auto:x.join.auto,mode:x.join.mode,delay:x.join.delay,dm:x.join.dm},wel:x.wel,rules:x.rules,svc:x.svc});
+const PJ=()=>JSON.stringify(POSTS.map(p=>({id:p.id,txt:p.txt,btn:p.btn,every:p.every,time:p.time,groups:p.groups.map(k=>G[k]?.id).filter(Boolean),pin:p.pin,delPrev:p.delPrev,on:p.on})));
+const snap={}; let psnap="", busy=false;
+async function flush(){ if(DEMO||busy) return; busy=true;
+  try{ for(const x of G){ const s=EDIT(x); if(snap[x.id]===s) continue; snap[x.id]=s;
+      const r=await API("save",{gid:x.id,cfg:JSON.parse(s)}); if(!r.ok){ delete snap[x.id]; toast("⚠️ Saqlanmadi: "+(r.error||"xato")); } else if(r.warn) toast(r.warn); }
+    const ps=PJ(); if(ps!==psnap){ psnap=ps; const r=await API("posts",{posts:JSON.parse(ps)});
+      if(r.ok&&r.ids){ r.ids.forEach((id,i)=>{ if(POSTS[i]) POSTS[i].id=id; }); psnap=PJ(); } else { psnap=""; toast("⚠️ Avto xabar saqlanmadi"); } }
+  } finally{ busy=false; } }
+function emptyScreen(){ const d=document.createElement("div");
+  d.style.cssText="position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;gap:14px";
+  d.innerHTML=`<div style="font-size:64px">🛡</div><h2 style="margin:0">Hali guruh yo'q</h2><p class="hint" style="max-width:290px;line-height:1.5">Botni guruhingizga qo'shing va <b>admin</b> qiling — guruh shu yerda paydo bo'ladi.</p>
+    <button class="btn" id="eAdd" style="max-width:300px">➕ Guruhga qo'shish</button><button class="btn gh" id="eRe" style="max-width:300px">🔄 Yangilash</button>`;
+  document.body.appendChild(d);
+  $("eAdd").onclick=()=>tg.openTelegramLink(`https://t.me/${BOT}?startgroup=true&admin=delete_messages+restrict_members+invite_users+pin_messages`);
+  $("eRe").onclick=()=>location.reload(); }
+async function boot(){
+  if(DEMO){ draw(); peSet(window.PE_MAP||{}); $("demo").textContent="Namuna rejimi — bot ulanganda haqiqiy guruhlaringiz ko'rinadi"; setTimeout(()=>$("splash").classList.add("off"),1300); return; }
+  const t0=Date.now(), r=await API("state",{});
+  if(!r.ok){ $("splash").querySelector("p").textContent=r.error==="auth"?"Ilovani bot ichidan qayta oching":"Ulanib bo'lmadi — qayta oching"; return; }
+  BOT=r.bot||BOT; window.ME_STATUS=r.status||null;
+  G.length=0; r.groups.forEach(x=>G.push(x));
+  const idx=Object.fromEntries(G.map((x,i)=>[x.id,i]));
+  POSTS.length=0; r.posts.forEach(p=>POSTS.push({...p,groups:p.groups.map(id=>idx[id]).filter(i=>i!=null)}));
+  G.forEach(x=>snap[x.id]=EDIT(x)); psnap=PJ();
+  if(G.length) draw(); else emptyScreen();
+  peSet(r.emoji||{});
+  setInterval(flush,1000); window.addEventListener("pagehide",flush); document.addEventListener("visibilitychange",()=>document.hidden&&flush());
+  setTimeout(()=>$("splash").classList.add("off"),Math.max(0,900-(Date.now()-t0)));
+}
+boot();
+}
+</script>
+</body>
+</html>
