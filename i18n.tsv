@@ -1,0 +1,486 @@
+Xush kelibsiz	Добро пожаловать	Welcome
+Guruh boshqaruvi	Управление группой	Group management
+bot orqali	через бота	via the bot
+Bot nima qila oladi	Что умеет бот	What the bot can do
+Boshlash uchun botni guruhga admin qiling!	Чтобы начать, сделайте бота админом группы!	To start, make the bot a group admin!
+Guruhingizni to'liq boshqarish	Полное управление группой	Full group management
+Spam va reklamadan himoya	Защита от спама и рекламы	Protection from spam and ads
+Majburiy obuna ulash	Обязательная подписка	Required subscription
+Zayavkalarni avtomatik tasdiqlash	Автоматическое принятие заявок	Automatic join request approval
+Avto xabar yuborish	Авторассылка	Auto posting
+Admin nomidan firibgarlik qilganlarni chiqaradi	Удаляет мошенников под именем админа	Removes scammers posing as admins
+Admin klonlarini aniqlaydi	Находит клонов админов	Detects admin clones
+Boshqaruv paneli	Панель управления	Control panel
+Video qo'llanma	Видеоинструкция	Video guide
+Guruhga qo'shish	Добавить в группу	Add to group
+Panel	Панель	Panel
+Video qo'llanmalar	Видеоинструкции	Video guides
+Kerakli bo'limni tanlang — qo'llanma kanalimizda ochiladi 👇	Выберите раздел — инструкция откроется в нашем канале 👇	Choose a section — the guide opens in our channel 👇
+Video qo'llanmalar tez orada qo'shiladi!	Видеоинструкции скоро появятся!	Video guides are coming soon!
+Ogohlantirish olib tashlandi	Предупреждение снято	Warning removed
+Ogohlantirish	Предупреждение	Warning
+Sabab	Причина	Reason
+Admin	Админ	Admin
+Anonim admin	Анонимный админ	Anonymous admin
+mute qilindi	в муте	muted
+gacha	до	until
+unmute qilindi	размьючен	unmuted
+Endi yoza oladi.	Теперь может писать.	Can post again.
+guruhdan chiqarildi	исключён из группы	removed from the group
+unban qilindi	разбанен	unbanned
+Endi guruhga qayta kira oladi.	Теперь может снова вступить.	Can rejoin the group now.
+Guruh yopildi	Группа закрыта	Group locked
+Hozir faqat adminlar yoza oladi.	Сейчас писать могут только админы.	Only admins can post now.
+dan keyin o'zi ochiladi.	— потом откроется сама.	— then it opens automatically.
+Guruh ochildi	Группа открыта	Group unlocked
+Hamma yoza oladi.	Все могут писать.	Everyone can post.
+Bekor qilish	Отмена	Cancel
+Unwarn	Unwarn	Unwarn
+1 warn	1 варн	1 warn
+Unmute	Unmute	Unmute
+# daqiqa	# мин	# min
+# soat	# ч	# h
+# kun	# дн	# days
+kanali bloklandi	канал заблокирован	channel blocked
+Kanal blokdan chiqarildi	Канал разблокирован	Channel unblocked
+Botda a'zolarni chiqarish huquqi yo'q.	У бота нет права удалять участников.	The bot has no right to remove members.
+Botda a'zolarni cheklash huquqi yo'q.	У бота нет права ограничивать участников.	The bot has no right to restrict members.
+Botda cheklash huquqi yo'q.	У бота нет права ограничения.	The bot has no restrict right.
+Botda huquq yo'q.	У бота нет прав.	The bot has no rights.
+Botda xabar mahkamlash huquqi yo'q.	У бота нет права закреплять.	The bot has no pin right.
+Bajarib bo'lmadi.	Не удалось.	Couldn't do it.
+Bajarib bo'lmadi — botda xabar mahkamlash huquqi yo'q.	Не удалось — у бота нет права закреплять.	Failed — the bot has no pin right.
+O'chirib bo'lmadi — botda xabarlarni o'chirish huquqi yo'q.	Не удалось удалить — у бота нет права удалять сообщения.	Couldn't delete — the bot has no delete right.
+Yopib bo'lmadi — botda a'zolarni cheklash huquqi yo'q.	Не удалось закрыть — у бота нет права ограничения.	Couldn't lock — the bot has no restrict right.
+Ochib bo'lmadi — botda a'zolarni cheklash huquqi yo'q.	Не удалось открыть — у бота нет права ограничения.	Couldn't unlock — the bot has no restrict right.
+Buyruqni kerakli odamning xabariga	Отправьте команду ответом на сообщение нужного человека	Reply with the command to the person's message
+javob	ответом	reply
+qilib yozing.	— так и напишите.	— write it that way.
+Buyruqni kerakli xabarga	Отправьте команду ответом на нужное сообщение	Reply with the command to the needed message
+Xabarga javob qiling yoki ID yozing	Ответьте на сообщение или укажите ID	Reply to a message or write the ID
+Adminga bu buyruqni qo'llab bo'lmaydi.	К админу эту команду применить нельзя.	This command can't be used on an admin.
+Bu buyruq faqat adminlar uchun.	Эта команда только для админов.	This command is for admins only.
+Bu tugma faqat adminlar uchun.	Эта кнопка только для админов.	This button is for admins only.
+Sizda bu guruhda	У вас в этой группе нет права	In this group you don't have the
+huquqi yo'q.	—	right.
+a'zolarni cheklash	ограничение участников	restrict members
+xabarlarni o'chirish	удаление сообщений	delete messages
+xabar mahkamlash	закрепление сообщений	pin messages
+guruh ma'lumotlarini o'zgartirish	изменение данных группы	change group info
+Bajarildi	Готово	Done
+Ogohlantirishi qolmagan.	Предупреждений нет.	No warnings left.
+da ogohlantirish yo'q.	— предупреждений нет.	has no warnings.
+Bu xabarni mahkamlaymi?	Закрепить это сообщение?	Pin this message?
+Ha	Да	Yes
+Yo'q	Нет	No
+Mahkamlandi	Закреплено	Pinned
+Bekor qilindi	Отменено	Cancelled
+Mahkamdan yechildi.	Откреплено.	Unpinned.
+Shikoyatingiz adminlarga yuborildi.	Жалоба отправлена админам.	Your report was sent to admins.
+shikoyat qildi	пожаловался	reported
+ko'rish	смотреть	view
+Klon bo'lishi mumkin!	Возможно, клон!	Possible clone!
+Shubhali	Подозрительный	Suspicious
+Ism	Имя	Name
+Nomi	Название	Title
+Username	Username	Username
+Guruh	Группа	Group
+Kanal	Канал	Channel
+Himoyalangan nom	Защищённое имя	Protected name
+Taqqoslash	Сравнение	Comparison
+Nom	Название	Name
+Rasm	Фото	Photo
+bir xil ✅	совпадает ✅	identical ✅
+o'xshash	похоже	similar
+farq qiladi	отличается	different
+solishtirib bo‘lmadi	не удалось сравнить	couldn't compare
+Ehtiyot bo'ling, bu admin bo'lmasligi mumkin!	Осторожно, это может быть не админ!	Careful, this may not be the admin!
+Ehtiyot bo'ling, bu asl bo'lmasligi mumkin!	Осторожно, это может быть не оригинал!	Careful, this may not be the real one!
+himoyasi	защита	protection
+Ban	Бан	Ban
+Klon emas	Не клон	Not a clone
+Klon chiqarildi	Клон удалён	Clone removed
+Chiqarildi	Удалён	Removed
+Klon emas — endi tekshirilmaydi	Не клон — больше не проверяется	Not a clone — won't be checked again
+Adminlar, sizni chaqirishyapti!	Админы, вас зовут!	Admins, you're being called!
+Adminlar hozirgina chaqirildi, biroz kuting.	Админов только что позвали, подождите.	Admins were just called, please wait.
+Profil	Профиль	Profile
+ID ma'lumotlari	ID-данные	ID info
+Siz	Вы	You
+yo‘q	нет	none
+Telegram Premium	Telegram Premium	Telegram Premium
+ha	да	yes
+Akkaunt yoshi	Возраст аккаунта	Account age
+yangi	новый	new
+oy	мес	mo
+yil	г	y
+guruhida	в группе	in group
+Qo'shilgan	Вступил	Joined
+kun oldin	дн назад	days ago
+Qo'shgan	Добавил	Added by
+Xabarlari	Сообщений	Messages
+shu hafta	на этой неделе	this week
+Haftalik reyting	Недельный рейтинг	Weekly rank
+o'rin	место	place
+Guruhga qo'shgan odamlari	Пригласил в группу	Invited to the group
+Ogohlantirishlar	Предупреждения	Warnings
+Maqomi	Статус	Status
+guruh egasi	владелец группы	group owner
+cheklangan	ограничен	restricted
+chiqarilgan	исключён	banned
+chiqib ketgan	вышел	left
+a'zo	участник	member
+Admin so'rovi bo'yicha	По запросу админа	Requested by an admin
+ma'lumotlaringiz	ваши данные	your info
+guruh statistikasi	статистика группы	group stats
+haftaning eng faollari	самые активные за неделю	this week's most active
+shaxsiy xabarga yuborildi!	отправлены в личку!	sent to your DM!
+Ko'rish uchun pastdagi tugmani bosing 👇	Нажмите кнопку ниже, чтобы посмотреть 👇	Tap the button below to view 👇
+shaxsiy xabarga yuboraman.	отправлю в личку.	I'll send to your DM.
+Buning uchun avval botni oching — tugmani bosing 👇	Для этого сначала откройте бота — нажмите кнопку 👇	First open the bot — tap the button 👇
+Botga o'tish	Перейти в бота	Go to the bot
+Botni ochish	Открыть бота	Open the bot
+Haftaning eng faollari	Самые активные за неделю	Most active this week
+Bu hafta hali hech kim yozmagan.	На этой неделе ещё никто не писал.	Nobody has posted this week yet.
+xabar	сообщ.	msgs
+siz	вы	you
+Reyting har dushanba yangilanadi.	Рейтинг обновляется каждый понедельник.	The rating resets every Monday.
+To'liq ro'yxat botda	Полный список в боте	Full list in the bot
+statistikasi	— статистика	stats
+A'zolar	Участники	Members
+Bugun	Сегодня	Today
+Kirdi	Вошли	Joined
+Chiqdi	Вышли	Left
+Zayavka	Заявки	Requests
+Spam o'chirildi	Спам удалён	Spam removed
+Spam	Спам	Spam
+Oxirgi 7 kun	Последние 7 дней	Last 7 days
+Jazolar	Наказания	Penalties
+Eng faollar	Самые активные	Most active
+Statistika faqat adminlar uchun.	Статистика только для админов.	Stats are for admins only.
+Boshqalar haqida ma'lumotni faqat adminlar ko'ra oladi.	Данные о других видят только админы.	Only admins can view others' info.
+Guruh qoidalari	Правила группы	Group rules
+Qoidalar hali yozilmagan.	Правила ещё не написаны.	No rules yet.
+Qoidalar yozilmagan.	Правил нет.	No rules.
+Assalomu alaykum	Здравствуйте	Hello
+guruhiga xush kelibsiz 🎉	— добро пожаловать в группу 🎉	— welcome to the group 🎉
+ga xush kelibsiz 🎉	— добро пожаловать 🎉	— welcome 🎉
+guruhga xush kelibsiz!	добро пожаловать в группу!	welcome to the group!
+Robot emasligingizni tasdiqlash uchun pastdagi tugmani bosing 👇	Нажмите кнопку ниже, чтобы подтвердить, что вы не робот 👇	Tap the button below to confirm you're not a robot 👇
+Men robot emasman	Я не робот	I'm not a robot
+Rahmat! Endi yozishingiz mumkin.	Спасибо! Теперь можно писать.	Thanks! You can post now.
+Bu tugma siz uchun emas 🙂	Эта кнопка не для вас 🙂	This button isn't for you 🙂
+guruhda yozish uchun avval quyidagilarga obuna bo'ling 👇	чтобы писать в группе, сначала подпишитесь 👇	to post in the group, subscribe first 👇
+Tekshirish	Проверить	Check
+Hali obuna bo'lmagansiz	Вы ещё не подписаны	You haven't subscribed yet
+guruhda yozish uchun avval	чтобы писать в группе, сначала пригласите	to post in the group, first add
+do'stingizni guruhga qo'shing.	друзей в группу.	friends to the group.
+Qo'shdingiz	Добавлено	Added
+so'rovingiz qabul qilindi!	ваша заявка принята!	your request was approved!
+ga so'rovingiz qabul qilindi 🎉	— заявка принята 🎉	— request approved 🎉
+ga so'rovingiz adminlarga yuborildi. Tez orada ko'rib chiqiladi.	— заявка отправлена админам. Скоро рассмотрят.	— your request was sent to admins. It'll be reviewed soon.
+ga so'rovingiz keldi!	— ваша заявка получена!	— your request arrived!
+Odam ekaningizni tasdiqlash uchun savolga javob bering 👇	Ответьте на вопрос, чтобы подтвердить, что вы человек 👇	Answer the question to confirm you're human 👇
+ga so'rovingizni adminlar o'zi ko'rib chiqadi.	— заявку рассмотрят админы.	— admins will review your request.
+So'rovingiz adminlarga yuborildi.	Заявка отправлена админам.	Your request was sent to admins.
+Bu savol eskirgan.	Этот вопрос устарел.	This question has expired.
+To'g'ri!	Верно!	Correct!
+Javob noto'g'ri.	Неверный ответ.	Wrong answer.
+Noto'g'ri	Неверно	Wrong
+So'rov eskirgan	Заявка устарела	Request expired
+orqali	через	via
+Qaysi son eng katta?	Какое число больше всех?	Which number is the largest?
+Qaysi son eng kichik?	Какое число меньше всех?	Which number is the smallest?
+Qaysi son juft?	Какое число чётное?	Which number is even?
+qaysi biri katta?	— какое больше?	— which is bigger?
+va	и	and
+Keyingi son qaysi	Какое число следующее	What's the next number
+Nechta?	Сколько?	How many?
+Bir haftada necha kun bor?	Сколько дней в неделе?	How many days are in a week?
+Qaysi biri hayvon?	Что из этого животное?	Which one is an animal?
+Qaysi biri meva?	Что из этого фрукт?	Which one is a fruit?
+Qaysi biri rang?	Что из этого цвет?	Which one is a color?
+Qaysi biri sabzavot?	Что из этого овощ?	Which one is a vegetable?
+Qaysi biri sport buyumi?	Что из этого спортивное?	Which one is sports gear?
+Qaysi biri transport?	Что из этого транспорт?	Which one is transport?
+Qaysi biri boshqalarga o'xshamaydi?	Что здесь лишнее?	Which one is the odd one out?
+yurakni bosing	— нажмите сердце	heart — tap it
+Qizil	Красное	Red
+Ko'k	Синее	Blue
+Yashil	Зелёное	Green
+Sariq	Жёлтое	Yellow
+To'q sariq	Оранжевое	Orange
+Binafsha	Фиолетовое	Purple
+Qora	Чёрное	Black
+Oq	Белое	White
+Olmani tanlang	Выберите яблоко	Pick the apple
+Bananni tanlang	Выберите банан	Pick the banana
+Uzumni tanlang	Выберите виноград	Pick the grapes
+Sabzini tanlang	Выберите морковь	Pick the carrot
+Tarvuzni tanlang	Выберите арбуз	Pick the watermelon
+Mushukni tanlang	Выберите кошку	Pick the cat
+Itni tanlang	Выберите собаку	Pick the dog
+Mashinani tanlang	Выберите машину	Pick the car
+To'pni tanlang	Выберите мяч	Pick the ball
+Oyni tanlang	Выберите луну	Pick the moon
+Quyoshni tanlang	Выберите солнце	Pick the sun
+Uyni tanlang	Выберите дом	Pick the house
+Samolyotni tanlang	Выберите самолёт	Pick the plane
+Baliqni tanlang	Выберите рыбу	Pick the fish
+Daraxtni tanlang	Выберите дерево	Pick the tree
+Kitobni tanlang	Выберите книгу	Pick the book
+Soatni tanlang	Выберите часы	Pick the clock
+Sovg'ani tanlang	Выберите подарок	Pick the gift
+Sigirni tanlang	Выберите корову	Pick the cow
+Nonni tanlang	Выберите хлеб	Pick the bread
+Velosipedni tanlang	Выберите велосипед	Pick the bicycle
+Gulni tanlang	Выберите цветок	Pick the flower
+Dushanba	Понедельник	Monday
+Seshanba	Вторник	Tuesday
+Chorshanba	Среда	Wednesday
+Payshanba	Четверг	Thursday
+Juma	Пятница	Friday
+Shanba	Суббота	Saturday
+Yakshanba	Воскресенье	Sunday
+dan keyin qaysi kun?	— какой день после?	— which day comes after?
+dan oldin qaysi kun?	— какой день перед?	— which day comes before?
+Yanvar	Январь	January
+Fevral	Февраль	February
+Mart	Март	March
+Aprel	Апрель	April
+May	Май	May
+Iyun	Июнь	June
+Iyul	Июль	July
+Avgust	Август	August
+Sentyabr	Сентябрь	September
+Oktyabr	Октябрь	October
+Noyabr	Ноябрь	November
+Dekabr	Декабрь	December
+dan keyin qaysi oy?	— какой месяц после?	— which month comes after?
+dan oldin qaysi oy?	— какой месяц перед?	— which month comes before?
+soat keyin soat necha bo'ladi?	ч спустя — который будет час?	h later — what time will it be?
+dan	с	from
+Soat	Часы	At
+mushuk	кошка	cat
+it	собака	dog
+ot	лошадь	horse
+sigir	корова	cow
+qo'y	овца	sheep
+quyon	кролик	rabbit
+tovuq	курица	chicken
+echki	коза	goat
+stol	стол	table
+non	хлеб	bread
+kitob	книга	book
+deraza	окно	window
+qalam	ручка	pen
+eshik	дверь	door
+choynak	чайник	teapot
+telefon	телефон	phone
+qizil	красный	red
+ko'k	синий	blue
+yashil	зелёный	green
+sariq	жёлтый	yellow
+oq	белый	white
+qora	чёрный	black
+pushti	розовый	pink
+kulrang	серый	gray
+olma	яблоко	apple
+uy	дом	house
+daryo	река	river
+mashina	машина	car
+tosh	камень	stone
+sut	молоко	milk
+qor	снег	snow
+nok	груша	pear
+uzum	виноград	grapes
+anor	гранат	pomegranate
+o'rik	абрикос	apricot
+shaftoli	персик	peach
+gilos	вишня	cherry
+behi	айва	quince
+sabzi	морковь	carrot
+kartoshka	картофель	potato
+piyoz	лук	onion
+karam	капуста	cabbage
+bodring	огурец	cucumber
+pomidor	помидор	tomato
+lavlagi	свёкла	beet
+turp	редис	radish
+havola yuborish mumkin emas	ссылки запрещены	links aren't allowed
+reklama mumkin emas	реклама запрещена	ads aren't allowed
+uzatilgan xabarlar mumkin emas	пересылка запрещена	forwards aren't allowed
+ko'p odamni belgilash mumkin emas	нельзя отмечать много людей	tagging many people isn't allowed
+taqiqlangan so'z ishlatildi	использовано запрещённое слово	a banned word was used
+yangi a'zolar 24 soat media yubora olmaydi	новички 24 часа не могут отправлять медиа	newcomers can't send media for 24 hours
+juda tez yozyapti — 10 daqiqa jim turadi.	пишет слишком часто — мьют на 10 минут.	is posting too fast — muted for 10 minutes.
+Kanal nomidan yozish mumkin emas — o'z profilingizdan yozing.	Писать от имени канала нельзя — пишите со своего профиля.	Posting as a channel isn't allowed — post from your profile.
+Salom! Ishlashim uchun meni	Привет! Чтобы я работал, сделайте меня	Hi! To work, make me an
+qiling (xabarlarni o'chirish, a'zolarni cheklash va taklif qilish huquqi bilan).	(с правами удаления сообщений, ограничения и приглашения).	(with delete, restrict and invite rights).
+Sozlamalar botning shaxsiy chatidagi ilovada: @	Настройки — в приложении в личном чате бота: @	Settings are in the app in the bot's private chat: @
+Avto xabar	Авторассылка	Auto post
+Guruhlarga yuboriladigan xabarni shu yerga yuboring 👇	Отправьте сюда сообщение для рассылки по группам 👇	Send the message for the groups here 👇
+Matn, rasm, video, GIF yoki fayl	Текст, фото, видео, GIF или файл	Text, photo, video, GIF or file
+Matn, rasm, video yoki fayl	Текст, фото, видео или файл	Text, photo, video or file
+Qalin, kursiv, havola va 💎 premium emojilar saqlanadi	Жирный, курсив, ссылки и 💎 премиум-эмодзи сохраняются	Bold, italic, links and 💎 premium emoji are kept
+Tugmalarni keyingi qadamda qo'shasiz	Кнопки добавите на следующем шаге	You'll add buttons in the next step
+Premium emoji guruhda faqat ulangan akkauntda Telegram Premium bo'lsa ko'rinadi.	Премиум-эмодзи видны в группе, только если у аккаунта есть Telegram Premium.	Premium emoji show in groups only if the account has Telegram Premium.
+Takroriy xabar	Повторяющееся сообщение	Recurring post
+Guruhlarga bot nomidan vaqti-vaqti bilan ketadigan xabarni yuboring 👇	Отправьте сообщение, которое бот будет периодически публиковать в группах 👇	Send the message the bot will post to groups periodically 👇
+Xabar yuborish	Рассылка	Broadcast
+bot foydalanuvchilariga	пользователям бота	to bot users
+barcha guruhlarga	во все группы	to all groups
+Yubormoqchi bo'lgan xabaringizni shu yerga yuboring 👇	Отправьте сюда ваше сообщение 👇	Send your message here 👇
+Premium emoji va bezaklar saqlanadi	Премиум-эмодзи и оформление сохраняются	Premium emoji and formatting are kept
+Tugma qo'shish va yuborishdan oldin ko'rib chiqasiz	Перед отправкой добавите кнопки и проверите вид	You'll add buttons and preview before sending
+guruhi qoidalari	— правила группы	group rules
+Yangi qoidalarni bitta xabar qilib yuboring 👇	Отправьте новые правила одним сообщением 👇	Send the new rules as one message 👇
+Hozirgi	Сейчас	Current
+Yangi matnni yuboring 👇	Отправьте новый текст 👇	Send the new text 👇
+O'zgaruvchilar	Переменные	Variables
+odam ismi	имя человека	person's name
+guruh nomi	название группы	group name
+a'zolar soni	число участников	member count
+Tugmalarni yuboring	Отправьте кнопки	Send the buttons
+Har bir qator — bitta tugma	Каждая строка — одна кнопка	Each line is one button
+Bir qatorga ikkita tugma	Две кнопки в строке	Two buttons in a row
+Avto xabar saqlandi	Авторассылка сохранена	Auto post saved
+Takroriy xabar saqlandi	Сообщение сохранено	Recurring post saved
+Guruhlarga aynan yuqoridagidek ketadi 👆	В группы уйдёт именно так, как выше 👆	It goes to groups exactly as above 👆
+Tugmali xabar akkauntingizdan «via @	Сообщение с кнопками уйдёт с вашего аккаунта «via @	A message with buttons goes from your account "via @
+orqali ketadi.	».	".
+Xabar tayyor	Сообщение готово	Message ready
+yuqorida qanday ko'rinishi 👆	— вид выше 👆	— preview above 👆
+Tugma qo'shish	Добавить кнопку	Add button
+Tugmalarni olib tashlash	Убрать кнопки	Remove buttons
+Boshqa xabar yuborish	Отправить другое сообщение	Send another message
+Panelga qaytish	Вернуться в панель	Back to panel
+Yuborish	Отправить	Send
+ta tugma	кнопок	buttons
+ta premium emoji	премиум-эмодзи	premium emoji
+Matn	Текст	Text
+Video	Видео	Video
+Fayl	Файл	File
+Audio	Аудио	Audio
+Ovozli xabar	Голосовое	Voice message
+Faqat matn yuboring.	Отправьте только текст.	Send text only.
+Qoidalar saqlandi	Правила сохранены	Rules saved
+saqlandi	сохранено	saved
+Tugmani tushunmadim.	Не понял кнопку.	I didn't understand the button.
+Bular tushunilmadi	Не понял	Not understood
+Xabar topilmadi — boshidan boshlang.	Сообщение не найдено — начните сначала.	Message not found — start over.
+Bu turdagi xabarni saqlab bo'lmaydi. Matn, rasm, video, GIF yoki fayl yuboring.	Такое сообщение сохранить нельзя. Отправьте текст, фото, видео, GIF или файл.	This kind of message can't be saved. Send text, photo, video, GIF or file.
+Rasm/video ostidagi matn 1024 belgidan oshmasin.	Подпись к фото/видео — не больше 1024 символов.	A photo/video caption must be under 1024 characters.
+Avto xabar hozir o'chiq.	Авторассылка сейчас выключена.	Auto post is off right now.
+Faylni yuklab bo'lmadi — 20 MB dan kichik fayl yuboring.	Не удалось загрузить файл — отправьте файл меньше 20 МБ.	Couldn't download the file — send one under 20 MB.
+Tugmalar olib tashlandi	Кнопки убраны	Buttons removed
+Xabar topilmadi	Сообщение не найдено	Message not found
+Oldingi xabar hali yuborilmoqda	Предыдущая рассылка ещё идёт	The previous broadcast is still running
+Yuborilmoqda…	Отправляется…	Sending…
+Tugagach, natijani shu yerga yozaman.	Когда закончу, напишу итог сюда.	I'll post the result here when done.
+Xabar yuborildi	Рассылка завершена	Broadcast done
+Yetib bordi	Доставлено	Delivered
+Bormadi	Не доставлено	Failed
+botni bloklaganlar	заблокировали бота	blocked the bot
+Premium emojilar	Премиум-эмодзи	Premium emoji
+Tozalandi.	Очищено.	Cleared.
+Tabriklaymiz!	Поздравляем!	Congratulations!
+ta do'stingiz qo'shildi	друзей присоединились	friends joined
+kunlik ⭐ PRO	-дневный ⭐ PRO	-day ⭐ PRO
+faollashdi!	активирован!	activated!
+Endi Avto xabarlaringiz bot imzosisiz yuboriladi.	Теперь авторассылка уходит без подписи бота.	Your auto posts now go without the bot signature.
+Yangi do'st qo'shildi	Новый друг присоединился	A new friend joined
+PRO uchun	Для PRO	For PRO
+Avto xabar to'xtadi: ulangan akkaunt qolmadi.	Авторассылка остановлена: нет подключённых аккаунтов.	Auto post stopped: no connected accounts left.
+Akkaunt himoyasi	Защита аккаунта	Account protection
+Telegram akkauntingizga vaqtincha spam cheklovi qo'ydi	Telegram временно ограничил ваш аккаунт за спам	Telegram temporarily spam-restricted your account
+orqali yuborish 24 soatga to'xtatildi	— отправка остановлена на 24 часа	— sending paused for 24 hours
+va Avto xabar o‘chirildi	и авторассылка выключена	and auto post was turned off
+Akkauntingiz xavfsizligi uchun shunday qilindi.	Это сделано для безопасности аккаунта.	This was done to keep your account safe.
+bugungi limit	дневной лимит	today's limit
+ta) tugadi. Ertaga o'zi davom etadi.	) исчерпан. Завтра продолжится сама.	) is used up. It continues tomorrow.
+akkaunti uzildi	— аккаунт отключён	— account disconnected
+Ilovada qaytadan ulang.	Подключите заново в приложении.	Reconnect it in the app.
+Tugmali xabar yuborilmadi: botda inline rejim yoqilmagan. Xabar tugmasiz ketmoqda.	Сообщение с кнопками не отправлено: у бота выключен inline-режим. Отправляется без кнопок.	The message with buttons wasn't sent: the bot's inline mode is off. Sending without buttons.
+Bir daqiqada	За минуту	In one minute
+odam kirdi — nakrutka yoki hujum bo'lishi mumkin. Kapchani yoqishni tavsiya qilamiz.	человек вошли — возможна накрутка или атака. Рекомендуем включить капчу.	people joined — it may be fake members or an attack. We recommend turning on captcha.
+5 daqiqada	За 5 минут	In 5 minutes
+a'zo chiqib ketdi.	участников вышли.	members left.
+da admin emas — majburiy obuna shu kanal uchun ishlamayapti. Botni kanalga admin qilib qo'shing.	— бот не админ, обязательная подписка для этого канала не работает. Сделайте бота админом канала.	— the bot isn't admin, required subscription doesn't work there. Make the bot an admin of the channel.
+zayavka ko'rib chiqishni kutmoqda.	заявок ждут рассмотрения.	requests are waiting for review.
+ta a'zo tekshirildi	участников проверено	members checked
+o'chirilgan akkaunt chiqarildi.	удалённых аккаунтов исключено.	deleted accounts removed.
+Zaxira nusxa	Резервная копия	Backup
+Guruhlar, sozlamalar va foydalanuvchilar shu faylda.	Группы, настройки и пользователи — в этом файле.	Groups, settings and users are in this file.
+ishga tushdi	запущен	started
+Volume ulanmagan — ma’lumotlar o‘chishi mumkin!	Volume не подключён — данные могут пропасть!	Volume isn't connected — data may be lost!
+Xato	Ошибка	Error
+Klon bo'lishi mumkin	Возможно, клон	Possible clone
+Ism:	Имя:	Name:
+Nomi:	Название:	Title:
+Nom:	Название:	Name:
+Rasm:	Фото:	Photo:
+Qizil yurakni bosing	Нажмите красное сердце	Tap the red heart
+Ko'k yurakni bosing	Нажмите синее сердце	Tap the blue heart
+Yashil yurakni bosing	Нажмите зелёное сердце	Tap the green heart
+Sariq yurakni bosing	Нажмите жёлтое сердце	Tap the yellow heart
+To'q sariq yurakni bosing	Нажмите оранжевое сердце	Tap the orange heart
+Binafsha yurakni bosing	Нажмите фиолетовое сердце	Tap the purple heart
+Qora yurakni bosing	Нажмите чёрное сердце	Tap the black heart
+Oq yurakni bosing	Нажмите белое сердце	Tap the white heart
+Men haqimda	Обо мне	About me
+Profil va ID	Профиль и ID	Profile and ID
+Guruh statistikasi (adminlar)	Статистика группы (админы)	Group stats (admins)
+Adminlarga shikoyat (javob qilib)	Жалоба админам (ответом)	Report to admins (as reply)
+Warn (adminlar)	Варн (админы)	Warn (admins)
+Unwarn (adminlar)	Снять варн (админы)	Unwarn (admins)
+Mute: /mute 1h (adminlar)	Мьют: /mute 1h (админы)	Mute: /mute 1h (admins)
+Unmute (adminlar)	Размьют (админы)	Unmute (admins)
+Ban (adminlar)	Бан (админы)	Ban (admins)
+Unban (adminlar)	Разбан (админы)	Unban (admins)
+Xabarni o'chirish (adminlar)	Удалить сообщение (админы)	Delete message (admins)
+Mahkamlash (adminlar)	Закрепить (админы)	Pin (admins)
+Mahkamdan yechish (adminlar)	Открепить (админы)	Unpin (admins)
+Guruhni yopish: /lock 1h (adminlar)	Закрыть группу: /lock 1h (админы)	Lock group: /lock 1h (admins)
+Guruhni ochish (adminlar)	Открыть группу (админы)	Unlock group (admins)
+Haftaning eng faollari	Самые активные за неделю	Most active this week
+Premium emojilar	Премиум-эмодзи	Premium emoji
+#:# gacha	до #:#	until #:#
+#:# gacha (#.#)	до #:# (#.#)	until #:# (#.#)
+Kanal statistikasi	Статистика канала	Channel statistics
+Botni kanalingizga admin qiling — pastdagi tugma	Сделайте бота админом канала — кнопка ниже	Make the bot an admin of your channel — button below
+Kanalni tanlang — 1 daqiqada hisobot tayyor	Выберите канал — отчёт за 1 минуту	Choose the channel — the report is ready in a minute
+Tekshiruv uchun texnik akkauntimiz kanalga vaqtincha qo'shiladi va tugagach o'zi chiqib ketadi.	Для проверки наш технический аккаунт временно вступит в канал и сам выйдет после.	For the check our technical account joins the channel temporarily and leaves afterwards.
+Kanalga admin qilish	Сделать админом канала	Make admin in channel
+Siz bu kanalda admin emassiz.	Вы не админ этого канала.	You're not an admin of this channel.
+Bu kanal hozir tekshirilmoqda, biroz kuting.	Этот канал сейчас проверяется, подождите.	This channel is being checked, please wait.
+Bir kunda 5 tadan ko'p hisobot olib bo'lmaydi. Ertaga urinib ko'ring.	Не больше 5 отчётов в день. Попробуйте завтра.	No more than 5 reports a day. Try tomorrow.
+Statistika vaqtincha ishlamayapti. Birozdan keyin urinib ko'ring.	Статистика временно недоступна. Попробуйте позже.	Stats are temporarily unavailable. Try again later.
+Kanal tekshirilmoqda…	Проверяем канал…	Checking the channel…
+Postlar soniga qarab 10 soniyadan 1 daqiqagacha.	От 10 секунд до минуты — зависит от числа постов.	From 10 seconds to a minute, depending on the number of posts.
+Obunachilar	Подписчики	Subscribers
+Postlar	Посты	Posts
+Ko'rishlar	Просмотры	Views
+guruh va kanallaringiz uchun bot	бот для ваших групп и каналов	a bot for your groups and channels
+Yopiq kanal uchun botga	Для закрытого канала дайте боту право	For a private channel give the bot the
+«Foydalanuvchi qo'shish»	«Добавление участников»	"Add members"
+(taklif havolasi) huquqini bering va qaytadan urinib ko'ring.	(ссылки-приглашения) и попробуйте снова.	(invite links) right and try again.
+Statistikani olib bo'lmadi. Birozdan keyin qaytadan urinib ko'ring.	Не удалось получить статистику. Попробуйте позже.	Couldn't get the stats. Try again later.
+Kanalingizning #.#.# dan bugungacha bo'lgan statistikasini chiroyli rasm qilib beraman.	Пришлю статистику вашего канала с #.#.# по сегодняшний день красивой картинкой.	I'll send your channel's stats from #.#.# to today as a nice image.
+Eng sevimli reaksiya	Любимая реакция	Favorite reaction
+marta	раз	times
+Eng ko'p ko'rilgan post	Самый просматриваемый пост	Most viewed post
+Yangilash	Обновить	Refresh
+Boshqa kanal	Другой канал	Another channel
+Do'stlarga ulashish	Поделиться с друзьями	Share with friends
+Ulashish	Поделиться	Share
+Kanalim statistikasini olish	Получить статистику канала	Get my channel stats
+Daraja	Уровень	Level
+Afsonaviy kanal	Легендарный канал	Legendary channel
+Super faol kanal	Суперактивный канал	Super active channel
+Faol kanal	Активный канал	Active channel
+O'sayotgan kanal	Растущий канал	Growing channel
+To'q	Тёмная	Dark
+Och	Светлая	Light
+Ko'k	Синяя	Blue
+Hisobot eskirgan — /stats ni qayta yuboring	Отчёт устарел — отправьте /stats снова	Report expired — send /stats again

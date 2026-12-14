@@ -3,8 +3,8 @@
 
   • Kirish: telefon raqam → Telegram yuborgan kod → (bo'lsa) ikki bosqichli parol
   • Sessiyalar serverda SHIFRLANGAN holda saqlanadi, "Chiqish" bosilsa butunlay o'chiriladi
-  • Bitta xabar: ilovada yozilgan matn (qalin, kursiv, havola) yoki "Saqlangan xabarlar"dagi
-    tayyor post (rasm, video, fayl, premium emoji bilan)
+  • Bitta xabar: foydalanuvchi uni BOTGA yuboradi (matn, rasm, video, fayl, premium emoji, bezaklar).
+    Tugmalar ham bot ichida qo'shiladi — tugmali xabar botning inline rejimi orqali («via @bot») ketadi.
   • Akkaunt xavfsizligi: guruhlar orasida 20–60 soniya tanaffus, kunlik limit, slow mode'ni kutish,
     Telegram cheklov qo'ysa — yuborish o'zi to'xtaydi va egasiga xabar boradi
   • FREE: 1 akkaunt + xabar ostida "📤 @bot orqali yuborildi";  ⭐ PRO: 3 tagacha akkaunt, imzosiz
@@ -32,6 +32,10 @@ try:
 except Exception:                      # kutubxona o'rnatilmagan bo'lsa bot baribir ishlayveradi
     HAVE_TELETHON = False
 try:
+    from telethon import types as T
+except Exception:
+    T = None
+try:
     from cryptography.fernet import Fernet
 except Exception:
     Fernet = None
@@ -48,6 +52,39 @@ def _err(name):
 
 def _errs(*names):
     return tuple(e for e in (_err(n) for n in names) if e)
+
+
+def tl_entities(ents, strip_emoji=False):
+    """Bot API bezaklari → Telethon (offsetlar ikkalasida ham UTF-16)."""
+    if not T:
+        return None
+    out = []
+    for e in ents or []:
+        t, o, n = e.get("type"), e.get("offset", 0), e.get("length", 0)
+        try:
+            if t == "bold":
+                out.append(T.MessageEntityBold(o, n))
+            elif t == "italic":
+                out.append(T.MessageEntityItalic(o, n))
+            elif t == "underline":
+                out.append(T.MessageEntityUnderline(o, n))
+            elif t == "strikethrough":
+                out.append(T.MessageEntityStrike(o, n))
+            elif t == "spoiler":
+                out.append(T.MessageEntitySpoiler(o, n))
+            elif t == "code":
+                out.append(T.MessageEntityCode(o, n))
+            elif t == "pre":
+                out.append(T.MessageEntityPre(o, n, e.get("language") or ""))
+            elif t == "text_link":
+                out.append(T.MessageEntityTextUrl(o, n, e.get("url") or ""))
+            elif t in ("blockquote", "expandable_blockquote"):
+                out.append(T.MessageEntityBlockquote(o, n, collapsed=t == "expandable_blockquote"))
+            elif t == "custom_emoji" and not strip_emoji:
+                out.append(T.MessageEntityCustomEmoji(o, n, int(e.get("custom_emoji_id") or 0)))
+        except Exception:
+            continue
+    return out
 
 
 class AutoSender:
@@ -70,6 +107,8 @@ class AutoSender:
         self.clients = {}      # acc_id -> ulangan client
         self.busy = set()
         self.slow = {}         # (acc_id, gid) -> qachongacha kutish
+        self.no_inline = {}    # 0 -> botda inline rejim o'chiqligi aniqlangan vaqt
+        self._once = {}
         db.executescript("""
         CREATE TABLE IF NOT EXISTS ah(user_id INTEGER PRIMARY KEY, cfg TEXT DEFAULT '{}', msg TEXT DEFAULT '{}',
           run INTEGER DEFAULT 0, last REAL DEFAULT 0, rot INTEGER DEFAULT 0, sent_total INTEGER DEFAULT 0);
@@ -122,6 +161,21 @@ class AutoSender:
         self.row(uid)
         self.ex(f"UPDATE ah SET {', '.join(f'{k}=?' for k in kw)} WHERE user_id=?", *kw.values(), uid)
 
+    # ───────── xabar (botga yuborilgan) ─────────
+    def get_content(self, uid):
+        m = json.loads(self.row(uid)["msg"] or "{}")
+        if m.get("src") == "bot":
+            return {k: m.get(k) for k in ("type", "text", "ents", "fid", "name", "btns")}
+        return None
+
+    def get_file(self, uid):
+        m = json.loads(self.row(uid)["msg"] or "{}")
+        return m.get("file")
+
+    def set_content(self, uid, c, path=None):
+        m = {"src": "bot", **c, "file": path, "ts": time.time()}
+        self.upd(uid, msg=json.dumps(m, ensure_ascii=False))
+
     def accs(self, uid, alive=False):
         rows = self.q("SELECT * FROM ah_acc WHERE user_id=? ORDER BY id", uid)
         return [a for a in rows if a["status"] != "dead"] if alive else rows
@@ -163,6 +217,18 @@ class AutoSender:
         recent = [{"n": r["title"], "ok": bool(r["ok"]), "err": r["err"], "ts": r["ts"] * 1000} for r in rows[:12]]
         return {"days": list(days.values()), "groups": top, "recent": recent}
 
+    def msg_view(self, r):
+        """Ilovada ko'rsatish uchun: matn, turi, tugmalar, premium emoji soni."""
+        m = json.loads(r["msg"] or "{}")
+        if m.get("src") != "bot":
+            return {"has": False}
+        return {"has": True, "type": m.get("type"), "text": (m.get("text") or "")[:1500], "btns": m.get("btns") or [],
+                "pe": sum(1 for e in m.get("ents") or [] if e.get("type") == "custom_emoji"),
+                "ents": [e for e in m.get("ents") or [] if e.get("type") in ("bold", "italic", "underline",
+                                                                          "strikethrough", "text_link", "custom_emoji",
+                                                                          "code", "spoiler")],
+                "name": m.get("name"), "ts": (m.get("ts") or 0) * 1000}
+
     def state(self, uid):
         r = self.row(uid)
         c = self.cfg(r)
@@ -182,7 +248,7 @@ class AutoSender:
         return {"enabled": self.enabled, "why": self.why, "accs": accs, "max_acc": self.max_acc(uid),
                 "run": bool(r["run"]), "today": sum(a["today"] for a in accs), "every": c["every"],
                 "limit": c["limit"], "sel": c["groups"], "groups": list(groups.values()),
-                "msg": json.loads(r["msg"] or "{}"), "last": (r["last"] or 0) * 1000,
+                "msg": self.msg_view(r), "last": (r["last"] or 0) * 1000,
                 "sent_total": r["sent_total"] or 0, "sig": self.sig(), "stats": self.stats(uid)}
 
     # ───────── kirish ─────────
@@ -306,43 +372,6 @@ class AutoSender:
         self.ex("UPDATE ah_acc SET groups_cache=? WHERE id=?", json.dumps(out, ensure_ascii=False), acc["id"])
         return out
 
-    async def fetch_saved(self, uid):
-        """Saqlangan xabarlardagi oxirgi postni oladi: matn (bezaklari bilan) + rasm/video/fayl."""
-        accs = self.accs(uid, alive=True)
-        if not accs:
-            return {"ok": False, "error": "Avval akkauntni ulang"}
-        c = await self.client(accs[0])
-        if not c:
-            return {"ok": False, "error": "Akkaunt uzilgan"}
-        msgs = await c.get_messages("me", limit=1)
-        if not msgs:
-            return {"ok": False, "error": "Saqlangan xabarlar bo'sh"}
-        m = msgs[0]
-        media, path = None, None
-        if m.photo:
-            media = "photo"
-        elif m.video or m.gif:
-            media = "video"
-        elif m.document:
-            media = "document"
-        if media:
-            self.media_dir.mkdir(parents=True, exist_ok=True)
-            for old in self.media_dir.glob(f"{uid}.*"):
-                old.unlink(missing_ok=True)
-            path = await c.download_media(m, file=str(self.media_dir / f"{uid}"))
-            if path and os.path.getsize(path) > 50 * 1024 * 1024:
-                os.remove(path)
-                return {"ok": False, "error": "Fayl 50 MB dan katta"}
-        txt = m.text or ""
-        if not txt and not path:
-            return {"ok": False, "error": "Oxirgi saqlangan xabarda matn ham, fayl ham yo'q"}
-        msg = {"src": "saved", "txt": txt[:4000], "media": media, "file": path, "ts": time.time()}
-        r = self.row(uid)
-        old = json.loads(r["msg"] or "{}")
-        msg["app_txt"] = old.get("app_txt") or (old.get("txt") if old.get("src") == "app" else "")
-        self.upd(uid, msg=json.dumps(msg, ensure_ascii=False))
-        return {"ok": True}
-
     # ───────── yuborish ─────────
     def log_send(self, uid, aid, gid, title, ok, err=None):
         self.ex("INSERT INTO ah_log(user_id, acc_id, ts, gid, title, ok, err) VALUES(?,?,?,?,?,?,?)",
@@ -361,13 +390,61 @@ class AutoSender:
               and (a["today"] if a["day"] == day else 0) < self.acc_limit(a, limit)][:self.max_acc(uid)]
         return ok[rot % len(ok)] if ok else None
 
+    async def send_plain(self, cl, gid, txt, sig, ents, f):
+        for strip in (False, True):
+            ent = tl_entities(ents, strip) or None
+            try:
+                if f:
+                    cap = (txt + sig)[:1024]
+                    await cl.send_file(gid, f, caption=cap, formatting_entities=ent if txt else None,
+                                       link_preview=False, parse_mode=None if ent else "md")
+                else:
+                    await cl.send_message(gid, (txt + sig)[:4096], formatting_entities=ent, link_preview=False,
+                                          parse_mode=None if ent else "md")
+                return
+            except _errs("DocumentInvalidError", "EntityBoundsInvalidError", "MessageEmptyError"):
+                if strip:
+                    raise
+
+    async def send_inline(self, cl, uid, gid):
+        """Tugmali xabar: akkaunt botning inline natijasini guruhga yuboradi. Bo'lmasa False."""
+        try:
+            res = await cl.inline_query(self.bot_username(), f"ah{uid}", entity=gid)
+            if not res:
+                return False
+            await res[0].click(gid)
+            return True
+        except _errs("BotInlineDisabledError") as e:
+            self.no_inline[0] = time.time()
+            if self.once(("inline_off", uid)):
+                await self.tell(uid, "🔘 Tugmali xabar yuborilmadi: botda inline rejim yoqilmagan. Xabar tugmasiz "
+                                     "ketmoqda. (Bot egasi: @BotFather → /setinline)")
+            return False
+        except _errs("ChatSendInlineForbiddenError") as e:
+            return False
+        except Exception as e:
+            log.info("inline %s → %s: %s", uid, gid, e)
+            return False
+
+    def once(self, key, sec=86400):
+        if time.time() - self._once.get(key, 0) < sec:
+            return False
+        self._once[key] = time.time()
+        return True
+
     async def round(self, uid):
         r = self.row(uid)
         c = self.cfg(r)
         m = json.loads(r["msg"] or "{}")
-        txt = (m.get("txt") if m.get("src") == "saved" else m.get("app_txt") or m.get("txt") or "").strip()
-        f = m.get("file") if m.get("src") == "saved" and m.get("file") and os.path.exists(m.get("file")) else None
-        if (not txt and not f) or not c["groups"]:
+        if m.get("src") == "bot":
+            txt, ents, btns = m.get("text") or "", m.get("ents") or [], m.get("btns") or []
+        else:                                                   # eski formatdagi xabar
+            txt = (m.get("txt") if m.get("src") == "saved" else m.get("app_txt") or m.get("txt") or "")
+            ents, btns = [], []
+        f = m.get("file") if m.get("file") and os.path.exists(m.get("file")) else None
+        if m.get("src") == "bot" and m.get("type") != "text" and not f:
+            return
+        if (not txt.strip() and not f) or not c["groups"]:
             return
         day = self.day()
         acc = self.pick_acc(uid, r["rot"] or 0, day, c["limit"])
@@ -394,10 +471,11 @@ class AutoSender:
             if self.slow.get((acc["id"], gid), 0) > time.time():
                 continue
             try:
-                if f:
-                    await cl.send_file(gid, f, caption=(txt + sig)[:1024], link_preview=False)
-                else:
-                    await cl.send_message(gid, (txt + sig)[:4096], link_preview=False)
+                via = False
+                if btns and time.time() - self.no_inline.get(0, 0) > 3600:       # 🔘 tugmali — botning inline rejimi orqali
+                    via = await self.send_inline(cl, uid, gid)
+                if not via:
+                    await self.send_plain(cl, gid, txt, sig, ents, f)
                 today += 1
                 sent += 1
                 self.log_send(uid, acc["id"], gid, g["n"], True)
@@ -525,19 +603,6 @@ class AutoSender:
             return jres({"ok": True, "ah": self.state(user["id"])})
 
         @need_auth
-        async def saved(request, user, body):
-            if not self.enabled:
-                return off()
-            try:
-                res = await self.fetch_saved(user["id"])
-            except Exception as e:
-                log.warning("saved: %s", e)
-                res = {"ok": False, "error": "Olib bo'lmadi"}
-            if res.get("ok"):
-                res["ah"] = self.state(user["id"])
-            return jres(res)
-
-        @need_auth
         async def save(request, user, body):
             uid = user["id"]
             r = self.row(uid)
@@ -549,14 +614,6 @@ class AutoSender:
             if "sel" in body:
                 c["groups"] = [int(x) for x in body["sel"]][:300]
             kw = {"cfg": json.dumps(c)}
-            if "msg" in body:
-                m = json.loads(r["msg"] or "{}")
-                nm = body["msg"] or {}
-                m["src"] = "saved" if nm.get("src") == "saved" and m.get("ts") else "app"
-                m["app_txt"] = str(nm.get("app_txt") or "")[:4000]
-                if m["src"] == "app":
-                    m["txt"] = m["app_txt"]
-                kw["msg"] = json.dumps(m, ensure_ascii=False)
             self.upd(uid, **kw)
             return jres({"ok": True})
 
@@ -566,9 +623,11 @@ class AutoSender:
             on = bool(body.get("on"))
             if on and not self.accs(uid, alive=True):
                 return jres({"ok": False, "error": "Avval akkauntni ulang"})
+            if on and not self.get_content(uid):
+                return jres({"ok": False, "error": "Avval xabarni botga yuboring"})
             self.upd(uid, run=int(on), **({"last": 0} if on else {}))
             return jres({"ok": True, "ah": self.state(uid)})
 
         for path, fn in (("code", code), ("login", login), ("logout", logout), ("groups", groups),
-                         ("saved", saved), ("save", save), ("run", run)):
+                         ("save", save), ("run", run)):
             app.router.add_post(f"/api/ah/{path}", fn)

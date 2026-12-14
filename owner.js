@@ -1,61 +1,130 @@
-/* 👑 Yordamchi — Ega paneli. Bu fayl faqat bot egasiga (Telegram imzosi tekshirilgach) beriladi. */
+/* 👑 Yordamchi — Ega paneli. Bu fayl faqat bot egasiga (Telegram imzosi tekshirilgach) beriladi.
+   Avto xabar kabi alohida rejim: o'z pastki menyusi bor — Panel · Xabar · Guruhlar · Sozlamalar. */
 (() => {
   const Q = window.QR, { $, esc, N } = Q;
   const DEMO_STATE = {
     stats: { users: 1842, users_today: 37, blocked: 64, groups: 126, channels: 18, members: 284310, pro: 23, refs: 412,
-             spam_today: 958, ah: { acc: 41, run: 17 } },
+             spam_today: 958, ah: { acc: 41, run: 17 }, st_acc: 2 },
     settings: { bot_name: "Yordamchi", guides_text: "🎬 <b>Video qo'llanmalar</b>\n\nKerakli bo'limni tanlang — qo'llanma kanalimizda ochiladi 👇",
       guides: [{ t: "🛡 Himoyani sozlash", u: "https://t.me/Yordamchi_qollanma/2" }, { t: "📢 Majburiy obuna ulash", u: "https://t.me/Yordamchi_qollanma/3" },
                { t: "📥 Zayavkalarni qabul qilish", u: "https://t.me/Yordamchi_qollanma/4" }], features: ["⚡ Guruhingizni to'liq boshqarish", "🛡 Spam va reklamadan himoya",
       "📢 Majburiy obuna ulash", "📥 Zayavkalarni avtomatik tasdiqlash", "⏰ Avto xabar yuborish",
-      "🕵️ Admin nomidan firibgarlik qilganlarni chiqaradi"], ...Q.TPL,
+      "🕵️ Admin klonlarini aniqlaydi"], ...Q.TPL,
       txt_join_wait: "⏳ {ism}, «{guruh}» ga so'rovingiz adminlarga yuborildi. Tez orada ko'rib chiqiladi." },
     groups: [["Toshkent bozori", 48210, "group"], ["Kitobai | Kanal", 12400, "channel"], ["Kitobxonlar | Muhokama", 4820, "group"],
-             ["Toshkent IT hamjamiyati", 1930, "group"], ["Oilaviy guruh", 34, "group"]]
-      .map(([name, mem, type], i) => ({ id: -100 - i, name, mem, type, active: 1 })),
+             ["Toshkent IT hamjamiyati", 1930, "group"], ["Samarqand e'lonlar", 31800, "group"], ["Eski guruh", 120, "group", 0], ["Oilaviy guruh", 34, "group"]]
+      .map(([name, mem, type, active = 1], i) => ({ id: -100 - i, name, mem, type, active, added: Date.now() - i * 864e6 })),
     volume: true };
-  let S = null, tgt = "users";
+  let S = null, gq = "", gf = "group";
 
-  const TPLS = [["txt_force", "📢 Majburiy obuna ogohlantirishi", "{ism}"], ["txt_wel", "👋 Salomlashuv", "{ism} · {guruh} · {soni}"],
-    ["txt_captcha", "🤖 Kapcha xabari", "{ism}"], ["txt_join_ok", "📥 Zayavka qabul qilinganda", "{ism} · {guruh}"],
-    ["txt_join_wait", "⏳ Zayavka ko'rib chiqilayotganda", "{ism} · {guruh}"], ["txt_quiz", "🧩 Zayavka savoli oldidan", "{ism} · {guruh}"]];
+  const TPLS = [["txt_force", "📢", "Majburiy obuna ogohlantirishi", "{ism}"], ["txt_wel", "👋", "Salomlashuv", "{ism} · {guruh} · {soni}"],
+    ["txt_captcha", "🤖", "Kapcha xabari", "{ism}"], ["txt_join_ok", "📥", "Zayavka qabul qilinganda", "{ism} · {guruh}"],
+    ["txt_join_wait", "⏳", "Zayavka ko'rib chiqilayotganda", "{ism} · {guruh}"], ["txt_quiz", "🧩", "Zayavka savoli oldidan", "{ism} · {guruh}"],
+    ["guides_text", "🎬", "Video qo'llanma xabari", ""]];
+  const ICON = {
+    home: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+    panel: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+    msg: '<path d="m21 3-9.5 9.5"/><path d="M21 3 14.5 21l-3-8.5L3 9.5z"/>',
+    gr: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+    set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>' };
+  const svg = k => `<span class="e"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg></span>`;
 
-  function ensurePage() {
+  function ensure() {
     if ($("own")) return;
-    document.querySelector(".wrap").insertAdjacentHTML("beforeend", `<section class="page sub" id="own">
-      <div class="ph"><button class="back" id="ownBack">‹</button><div><h1>👑 Ega paneli</h1><p>Faqat sizga ko'rinadi</p></div></div>
-      <div id="ownB"><div class="empty">⏳ Yuklanmoqda…</div></div></section>`);
-    Q.PARENT.own = "prof";
-    $("ownBack").onclick = () => Q.go("prof");
+    document.querySelector(".wrap").insertAdjacentHTML("beforeend", `
+      <section class="page" id="own"><h1 class="h1">👑 Ega paneli</h1><p class="lead">Faqat sizga ko'rinadi</p><div id="owB"></div></section>
+      <section class="page" id="ownMsg"><h1 class="h1">Xabar yuborish</h1><p class="lead">Botda tayyorlanadi — rasm, premium emoji, tugmalar bilan</p><div id="owM"></div></section>
+      <section class="page" id="ownGr"><h1 class="h1">Guruhlar</h1><p class="lead">Bot qo'shilgan guruh va kanallar</p><div id="owG"></div></section>
+      <section class="page" id="ownSet"><h1 class="h1">Sozlamalar</h1><p class="lead">/start, bot xabarlari va qo'llanmalar</p><div id="owS"></div></section>`);
+    document.querySelector("nav").insertAdjacentHTML("beforeend", `<div class="n" id="navO">
+      <button data-p="home" class="bk">${svg("home")}Bosh sahifa</button><button data-p="own">${svg("panel")}Panel</button>
+      <button data-p="ownMsg">${svg("msg")}Xabar</button><button data-p="ownGr">${svg("gr")}Guruhlar</button><button data-p="ownSet">${svg("set")}Sozlamalar</button></div>`);
+    document.querySelectorAll("#navO button").forEach(b => b.onclick = () => Q.go(b.dataset.p));
   }
 
-  const stat = (e, v, t, sub = "") => `<div class="sc"><div class="row1"><div class="ic i1">${e}</div>${sub ? `<span class="tr">${sub}</span>` : ""}</div><b>${v}</b><span>${t}</span></div>`;
+  /* ── Panel ── */
+  function drawPanel() {
+    const s = S.stats, act = S.groups.filter(g => g.active);
+    $("owB").innerHTML = `${S.volume ? "" : `<div class="vbar">⚠️<span><b>Volume ulanmagan!</b> Qayta ishga tushganda ma'lumotlar o'chadi. Railway → + Add → Volume → <code>/data</code></span></div>`}
+      <div class="ohero"><div class="t">👤 Bot foydalanuvchilari</div><div class="big">${N(s.users)} <small>${s.users_today ? `+${N(s.users_today)} bugun` : ""}</small></div>
+        <div class="chips"><div><b>${N(s.groups)}</b><span>guruh</span></div><div><b>${N(s.channels)}</b><span>kanal</span></div><div><b>${N(s.members)}</b><span>jami a'zo</span></div></div></div>
+      <div class="stats">
+        <div class="sc"><div class="row1"><div class="ic i6">🧹</div></div><b>${N(s.spam_today)}</b><span>bugun spam o'chirildi</span></div>
+        <div class="sc"><div class="row1"><div class="ic i4">⭐</div><span class="tr">${N(s.refs)} taklif</span></div><b>${N(s.pro)}</b><span>PRO foydalanuvchi</span></div>
+        <div class="sc"><div class="row1"><div class="ic i2">📤</div></div><b>${N(s.ah.run)} / ${N(s.ah.acc)}</b><span>avto xabar ishlamoqda</span></div>
+        <div class="sc"><div class="row1"><div class="ic i1">🚫</div></div><b>${N(s.blocked)}</b><span>botni bloklagan</span></div>
+      </div>
+      <div class="sec">Tezkor amallar</div>
+      <button class="bcard" data-to="ownMsg"><div class="ic i2">📨</div><div class="x"><b>Xabar yuborish</b><small>Foydalanuvchilarga yoki barcha guruhlarga</small></div><span class="chev">›</span></button>
+      <button class="bcard" data-to="ownSet"><div class="ic i5">✏️</div><div class="x"><b>Bot matnlari</b><small>/start, kutib olish, zayavka xabarlari</small></div><span class="chev">›</span></button>
+      <button class="bcard" id="oSt"><div class="ic i4">📊</div><div class="x"><b>/stats akkauntlari</b><small>${s.st_acc ? `${s.st_acc} ta texnik akkaunt ishlayapti` : "Ulanmagan — Avto xabar → Akkaunt bo'limida ulang"}</small></div><span class="n" style="color:${s.st_acc ? "var(--ok)" : "var(--bad)"}">${s.st_acc || 0}/3</span></button>
+      <button class="bcard" id="oBak"><div class="ic i3">📦</div><div class="x"><b>Zaxira nusxa</b><small>Bazani fayl qilib botga yuborish</small></div><span class="chev">›</span></button>
+      <div class="sec">Eng katta guruhlar <a data-to="ownGr">hammasi</a></div>
+      <div class="card" style="padding:6px 16px">${act.slice().sort((a, b) => b.mem - a.mem).slice(0, 5).map(rowG).join("") || `<p class="hint" style="padding:12px 0">Hali guruh yo'q</p>`}</div>`;
+    $("owB").querySelectorAll("[data-to]").forEach(b => b.onclick = () => Q.go(b.dataset.to));
+    $("oSt").onclick = () => Q.go("ahAcc");
+    $("oBak").onclick = async () => { if (Q.DEMO) return Q.ok("📦 Zaxira nusxa botga yuborildi"); const r = await Q.API("owner/backup", {}); r.ok ? Q.ok("📦 Zaxira nusxa botga yuborildi") : Q.toast("❌ " + (r.error || "Xato")); };
+    bindG("owB");
+  }
 
-  function startPreview() {
-    const f = S.settings.features.filter(x => x.trim()).map(x => "• " + esc(x)).join("\n");
-    return `<span class="nm">🛡 ${esc(S.settings.bot_name)}</span>✨ Xush kelibsiz, ${esc(Q.tg?.initDataUnsafe?.user?.first_name || "Sherzodbek")}!
-👑 Guruh boshqaruvi — ${esc(S.settings.bot_name)} bot orqali
+  /* ── Xabar yuborish (botda tayyorlanadi) ── */
+  function drawMsg() {
+    const s = S.stats;
+    $("owM").innerHTML = `
+      <button class="bcard" data-t="users"><div class="ic i1">👤</div><div class="x"><b>Bot foydalanuvchilariga</b><small>Botni ochgan hamma (bloklaganlardan tashqari)</small></div><span class="n">${N(s.users - s.blocked)}</span></button>
+      <button class="bcard" data-t="groups"><div class="ic i5">👥</div><div class="x"><b>Barcha guruhlarga</b><small>Bot admin bo'lgan faol guruhlar</small></div><span class="n">${N(s.groups)}</span></button>
+      <div class="lbl">Qanday ishlaydi</div>
+      <div class="steps"><div><i>1</i><span>Yuqoridan kimga yuborishni tanlang — bot sizga yozadi</span></div>
+        <div><i>2</i><span>Botga xabarni yuboring: matn, rasm, video, 💎 premium emoji</span></div>
+        <div><i>3</i><span>Kerak bo'lsa «➕ Tugma qo'shish» ni bosing</span></div>
+        <div><i>4</i><span>Ko'rinishini tekshirib, «📤 Yuborish» ni bosing</span></div></div>
+      <p class="hint" style="margin:0 4px">💡 Yuborish tugagach, natija (yetib bordi / bormadi) botga keladi.</p>`;
+    $("owM").querySelectorAll("[data-t]").forEach(b => b.onclick = () => Q.askBot("bc", { target: b.dataset.t },
+      () => Q.ok(b.dataset.t === "users" ? "📨 Namuna: xabar foydalanuvchilarga yuborildi" : "📨 Namuna: xabar guruhlarga yuborildi")));
+  }
+
+  /* ── Guruhlar ── */
+  const rowG = g => `<div class="lrow" data-g="${g.id}" style="cursor:pointer;${g.active ? "" : "opacity:.45"}">${Q.av(g.name)}<div class="x"><b>${g.type === "channel" ? "📢 " : ""}${esc(g.name)}</b><small>${N(g.mem)} ${g.type === "channel" ? "obunachi" : "a'zo"}${g.active ? "" : " · bot chiqarilgan"}</small></div><time>›</time></div>`;
+  function bindG(box) {
+    $(box).querySelectorAll("[data-g]").forEach(r => r.onclick = () => {
+      const g = S.groups.find(x => String(x.id) === r.dataset.g); if (!g) return;
+      Q.sheet(`<div class="askb"><div class="ai">${g.type === "channel" ? "📢" : "👥"}</div><h2>${esc(g.name)}</h2>
+        <p class="hint">${N(g.mem)} ${g.type === "channel" ? "obunachi" : "a'zo"} · ID <code>${g.id}</code>${g.added ? ` · qo'shilgan: ${new Date(g.added).toLocaleDateString("uz-UZ")}` : ""}</p>
+        ${g.active ? `<div class="aa"><button class="btn gh" id="gX">Yopish</button><button class="btn red" id="gL">🚪 Botni chiqarish</button></div>` : `<p class="hint">Bot bu guruhdan chiqarilgan.</p><button class="btn gh" id="gX">Yopish</button>`}</div>`);
+      $("gX").onclick = Q.close;
+      const l = $("gL"); if (l) l.onclick = async () => { Q.close();
+        if (!await Q.ask("🚪", "Botni chiqarasizmi?", `Bot «${esc(g.name)}» dan chiqib ketadi.`, "🚪 Chiqarish")) return;
+        if (!Q.DEMO) await Q.API("owner/leave", { gid: g.id });
+        g.active = 0; Q.ok("🚪 Bot chiqarildi"); draw(Q.page || "ownGr"); };
+    });
+  }
+  function drawGr() {
+    const ql = gq.trim().toLowerCase();
+    const L = S.groups.filter(g => (!ql || g.name.toLowerCase().includes(ql)) && (gf === "off" ? !g.active : g.active && g.type === (gf === "channel" ? "channel" : "group")));
+    const n = t => S.groups.filter(g => t === "off" ? !g.active : g.active && g.type === t).length;
+    $("owG").innerHTML = `<input class="in" id="oQ" placeholder="🔍 Qidirish…" value="${esc(gq)}">
+      <div class="seg" id="oF" style="margin:10px 0"><button data-f="group" class="${gf === "group" ? "on" : ""}">👥 Guruh · ${n("group")}</button><button data-f="channel" class="${gf === "channel" ? "on" : ""}">📢 Kanal · ${n("channel")}</button><button data-f="off" class="${gf === "off" ? "on" : ""}">🚪 Chiqgan · ${n("off")}</button></div>
+      <div class="card" style="padding:6px 16px">${L.sort((a, b) => b.mem - a.mem).map(rowG).join("") || `<p class="hint" style="padding:12px 0">Hech narsa topilmadi</p>`}</div>`;
+    const q = $("oQ"); q.oninput = () => { gq = q.value; const p = q.selectionStart; drawGr(); const x = $("oQ"); x.focus(); x.setSelectionRange(p, p); };
+    $("oF").onclick = e => { const b = e.target.closest("button"); if (!b) return; gf = b.dataset.f; Q.tick(); drawGr(); };
+    bindG("owG");
+  }
+
+  /* ── Sozlamalar ── */
+  function startPreview(st) {
+    const f = st.features.filter(x => x.trim()).map(x => "• " + esc(x)).join("\n");
+    return `<span class="nm">🛡 ${esc(st.bot_name)}</span>✨ Xush kelibsiz, ${esc(Q.tg?.initDataUnsafe?.user?.first_name || "Sherzodbek")}!
+👑 Guruh boshqaruvi — ${esc(st.bot_name)} bot orqali
 
 ✅ Bot nima qila oladi:
 <span class="bq">${f}</span>
 
 💡 Boshlash uchun botni guruhga admin qiling!<em>hozir</em>`;
   }
-
-  function render() {
-    const s = S.stats, st = S.settings;
-    $("ownB").innerHTML = `
-      ${S.volume ? "" : `<div class="vbar">⚠️<span><b>Volume ulanmagan!</b> Qayta ishga tushganda ma'lumotlar o'chadi. Railway → + Add → Volume → <code>/data</code></span></div>`}
-      <div class="stats">
-        ${stat("👤", N(s.users), "foydalanuvchi", s.users_today ? `+${N(s.users_today)} bugun` : "")}
-        ${stat("👥", N(s.groups), "guruh", s.channels ? `+${N(s.channels)} kanal` : "")}
-        ${stat("🙋", N(s.members), "jami a'zo")}
-        ${stat("🧹", N(s.spam_today), "bugun spam")}
-        ${stat("⭐", N(s.pro), "PRO foydalanuvchi", `${N(s.refs)} taklif`)}
-        ${stat("📤", N(s.ah.run) + " / " + N(s.ah.acc), "avto xabar ishlamoqda")}
-      </div>
-
-      <div class="lbl">/start xabari</div>
+  function drawSet() {
+    const st = S.settings;
+    $("owS").innerHTML = `
+      <div class="lbl" style="margin-top:0">/start xabari</div>
       <div class="card">
         <h3>🏷 Bot nomi</h3><input class="in" id="oName" maxlength="40" value="${esc(st.bot_name)}" style="margin-top:10px">
         <h3 style="margin-top:18px">✅ "Bot nima qila oladi" ro'yxati</h3><p class="hint" style="margin-top:3px">Iqtibos ichida chiqadi</p>
@@ -63,80 +132,49 @@
         <button class="btn gh" id="oAddF" style="margin-top:8px;min-height:46px">➕ Qator qo'shish</button>
         <div class="pv"><div class="bub" id="oPv"></div><div class="kb"><div>🛡 Boshqaruv paneli</div><div>🎬 Video qo'llanma</div><div>➕ Guruhga qo'shish</div></div></div>
       </div>
-
-      <div class="lbl">Bot xabarlari</div>
-      <div class="card">${TPLS.map(([k, t, h]) => `<h3 style="margin-top:${k === "txt_force" ? 0 : 16}px">${t}</h3><textarea class="in" data-t="${k}" maxlength="1000" style="margin-top:8px;min-height:86px">${esc(st[k] || "")}</textarea><p class="hint" style="margin-top:4px">${h}</p>`).join("")}</div>
+      <div class="lbl">✏️ Bot xabarlari</div>
+      <div class="card" style="padding:4px 16px">${TPLS.map(([k, e, t, h]) => `<div class="tpl"><div class="h"><span>${e}</span><b>${t}</b><button data-k="${k}">✏️ Botda</button></div><p>${esc(st[k] || "—")}</p>${h ? `<small class="hint">${h}</small>` : ""}</div>`).join("")}</div>
+      <p class="hint" style="margin:8px 4px 0">💡 «✏️ Botda» ni bosing — bot hozirgi matnni ko'rsatib, yangisini so'raydi.</p>
       <div class="lbl">🎬 Video qo'llanma tugmalari</div>
-      <div class="card"><p class="hint">/start dagi "🎬 Video qo'llanma" bosilganda bot shu tugmalar bilan xabar yuboradi. Har bir tugma kanaldagi qo'llanma postini ochadi.</p>
+      <div class="card"><p class="hint">/start dagi "🎬 Video qo'llanma" bosilganda bot shu tugmalar bilan xabar yuboradi.</p>
         <div id="oGd" style="display:grid;gap:10px;margin-top:12px">${(st.guides || []).map((g, i) => `<div style="background:var(--bg);border-radius:16px;padding:10px;display:grid;gap:6px">
           <div class="add" style="margin:0"><input class="in" data-gt="${i}" maxlength="60" placeholder="🛡 Himoyani sozlash" value="${esc(g.t)}"><button class="btn sm gh" data-gx="${i}" style="color:var(--bad)">✕</button></div>
           <input class="in" data-gu="${i}" maxlength="300" placeholder="https://t.me/kanal/12" value="${esc(g.u)}" style="font-size:13px"></div>`).join("")}</div>
-        <button class="btn gh" id="oAddG" style="margin-top:8px;min-height:46px">➕ Tugma qo'shish</button>
-        <h3 style="margin-top:16px">Xabar matni</h3><textarea class="in" id="oGdT" maxlength="600" style="margin-top:8px;min-height:70px">${esc(st.guides_text || "")}</textarea>
-        <div class="pv"><div class="bub" id="oGPv"></div><div class="kb" id="oGK"></div></div></div>
-      <button class="btn" id="oSave">💾 Hammasini saqlash</button>
-      <button class="btn gh" id="oBak" style="margin-top:8px">📦 Zaxira nusxani botga yuborish</button>
-
-
-      <div class="lbl">📨 Xabar yuborish</div>
-      <div class="card"><div class="seg" id="oTg" style="margin-top:0"><button data-t="users" class="${tgt === "users" ? "on" : ""}">👤 Foydalanuvchilarga</button><button data-t="groups" class="${tgt === "groups" ? "on" : ""}">👥 Guruhlarga</button></div>
-        <textarea class="in" id="oMsg" maxlength="3500" placeholder="Xabar matni…" style="margin-top:12px"></textarea>
-        <button class="btn" id="oSend" style="margin-top:10px">📨 Yuborish</button></div>
-
-      <div class="lbl">📋 Guruh va kanallar · ${S.groups.length}</div>
-      <div class="card" style="padding:6px 16px">${S.groups.map(g => `<div class="lg" data-g="${g.id}" style="cursor:pointer;${g.active ? "" : "opacity:.45"}">${Q.av(g.name)}<div class="x"><b>${g.type === "channel" ? "📢 " : ""}${esc(g.name)}</b><small>${N(g.mem)} ${g.type === "channel" ? "obunachi" : "a'zo"}${g.active ? "" : " · bot chiqarilgan"}</small></div><time>›</time></div>`).join("") || `<p class="hint" style="padding:12px 0">Hali guruh yo'q</p>`}</div>
-
+        <button class="btn gh" id="oAddG" style="margin-top:8px;min-height:46px">➕ Tugma qo'shish</button></div>
+      <button class="btn" id="oSave">💾 Saqlash</button>
       <div class="lbl">💎 Premium emoji</div>
-      <div class="card"><p class="hint">Botga yozing:<br><code>/emoji_bot</code> + premium emojilar — bot xabarlari va tugmalari uchun<br><code>/emoji_app</code> + premium emojilar — Web App uchun<br><code>/emoji_reset bot</code> · <code>/emoji_reset app</code> — tozalash</p></div>`;
-
-    const pv = () => { $("oPv").innerHTML = startPreview(); };
-    pv();
-    const gpv = () => { $("oGPv").innerHTML = `<span class="nm">🤖 ${esc(st.bot_name)}</span>${(st.guides_text || "").replace(/</g, "&lt;").replace(/&lt;(\/?)(b|i)>/g, "<$1$2>")}<em>hozir</em>`;
-      $("oGK").innerHTML = (st.guides || []).filter(g => g.t.trim()).map(g => `<div>${esc(g.t)} ↗</div>`).join("") || `<div style="opacity:.6">Tugma yo'q — "tez orada" chiqadi</div>`; };
-    gpv();
-    $("oGd").querySelectorAll("[data-gt]").forEach(i => i.oninput = () => { st.guides[+i.dataset.gt].t = i.value; gpv(); });
-    $("oGd").querySelectorAll("[data-gu]").forEach(i => i.oninput = () => { st.guides[+i.dataset.gu].u = i.value.trim(); });
-    $("oGd").querySelectorAll("[data-gx]").forEach(b => b.onclick = () => { st.guides.splice(+b.dataset.gx, 1); render(); });
-    $("oAddG").onclick = () => { st.guides = st.guides || []; if (st.guides.length >= 20) return Q.toast("20 tadan ko'p bo'lmaydi"); st.guides.push({ t: "", u: "https://t.me/" }); render(); };
-    $("oGdT").oninput = () => { st.guides_text = $("oGdT").value; gpv(); };
-    $("oBak").onclick = async () => { if (Q.DEMO) return Q.ok("📦 Zaxira nusxa botga yuborildi"); const r = await Q.API("owner/backup", {}); r.ok ? Q.ok("📦 Zaxira nusxa botga yuborildi") : Q.toast("❌ " + (r.error || "Xato")); };
+      <div class="card"><p class="hint">Botga yozing:<br><code>/emoji_bot 💎 🎁 ⭐</code> — bot xabarlari va tugmalari uchun<br><code>/emoji_app 💎 🎁 ⭐</code> — Web App uchun<br><code>/emoji_bot ✅=⭐</code> — aniq bir emoji o'rniga<br><code>/emoji_reset bot</code> · <code>/emoji_reset app</code> — tozalash<br><br>⚠️ Emojilarni <b>bo'sh joy bilan ajratib</b> yuboring.</p></div>`;
+    const pv = () => { $("oPv").innerHTML = startPreview(st); }; pv();
     $("oName").oninput = () => { st.bot_name = $("oName").value; pv(); };
     $("oFeat").querySelectorAll("[data-f]").forEach(i => i.oninput = () => { st.features[+i.dataset.f] = i.value; pv(); });
-    $("oFeat").querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { st.features.splice(+b.dataset.fx, 1); render(); });
-    $("oAddF").onclick = () => { if (st.features.length >= 12) return Q.toast("12 tadan ko'p bo'lmaydi"); st.features.push(""); render(); $("oFeat").querySelector(`[data-f="${st.features.length - 1}"]`)?.focus(); };
-    document.querySelectorAll("#ownB [data-t]").forEach(t => { if (t.tagName === "TEXTAREA") t.oninput = () => { st[t.dataset.t] = t.value; }; });
+    $("oFeat").querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { st.features.splice(+b.dataset.fx, 1); drawSet(); });
+    $("oAddF").onclick = () => { if (st.features.length >= 12) return Q.toast("12 tadan ko'p bo'lmaydi"); st.features.push(""); drawSet(); $("oFeat").querySelector(`[data-f="${st.features.length - 1}"]`)?.focus(); };
+    $("oGd").querySelectorAll("[data-gt]").forEach(i => i.oninput = () => { st.guides[+i.dataset.gt].t = i.value; });
+    $("oGd").querySelectorAll("[data-gu]").forEach(i => i.oninput = () => { st.guides[+i.dataset.gu].u = i.value.trim(); });
+    $("oGd").querySelectorAll("[data-gx]").forEach(b => b.onclick = () => { st.guides.splice(+b.dataset.gx, 1); drawSet(); });
+    $("oAddG").onclick = () => { st.guides = st.guides || []; if (st.guides.length >= 20) return Q.toast("20 tadan ko'p bo'lmaydi"); st.guides.push({ t: "", u: "https://t.me/" }); drawSet(); };
+    $("owS").querySelectorAll(".tpl [data-k]").forEach(b => b.onclick = () => Q.askBot("tpl", { key: b.dataset.k }, () => Q.ok("✏️ Namuna: matn botda o'zgartiriladi")));
     $("oSave").onclick = async () => {
       if (!st.bot_name.trim()) { Q.hap("error"); return Q.toast("🏷 Bot nomini yozing"); }
       const bad = (st.guides || []).find(g => g.t.trim() && !/^(https:\/\/|tg:\/\/)/.test(g.u));
       if (bad) { Q.hap("error"); return Q.toast(`🔗 «${bad.t}» havolasi https:// bilan boshlansin`); }
-      const body = { settings: { bot_name: st.bot_name.trim(), features: st.features.filter(x => x.trim()),
-        guides: (st.guides || []).filter(g => g.t.trim()), guides_text: st.guides_text || "",
-        ...Object.fromEntries(TPLS.map(([k]) => [k, st[k] || ""])) } };
+      const body = { settings: { bot_name: st.bot_name.trim(), features: st.features.filter(x => x.trim()), guides: (st.guides || []).filter(g => g.t.trim()) } };
       if (!Q.DEMO) { const r = await Q.API("owner/save", body); if (!r.ok) return Q.toast("❌ Saqlanmadi"); }
-      Q.TPL = { ...Q.TPL, ...body.settings }; Q.ok("💾 Saqlandi — /start va bot xabarlari yangilandi");
+      Q.TPL = { ...Q.TPL, bot_name: body.settings.bot_name }; Q.ok("💾 Saqlandi — /start yangilandi");
     };
-    $("oTg").onclick = e => { const b = e.target.closest("button"); if (!b) return; tgt = b.dataset.t; $("oTg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); Q.tick(); };
-    $("oSend").onclick = async () => {
-      const text = $("oMsg").value.trim(); if (!text) { Q.hap("error"); return Q.toast("✍️ Matn yozing"); }
-      const n = tgt === "users" ? s.users - s.blocked : s.groups;
-      if (!await Q.ask("📨", "Xabarni yuborasizmi?", `${N(n)} ta ${tgt === "users" ? "foydalanuvchiga" : "guruhga"} yuboriladi. Buni to'xtatib bo'lmaydi.`, "📨 Ha, yuborish", false)) return;
-      if (!Q.DEMO) { const r = await Q.API("owner/broadcast", { text, target: tgt }); if (!r.ok) return Q.toast("❌ " + (r.error || "Xato")); }
-      $("oMsg").value = ""; Q.ok("📨 Yuborish boshlandi — natija botga keladi");
-    };
-    document.querySelectorAll("#ownB [data-g]").forEach(r => r.onclick = async () => {
-      const g = S.groups.find(x => String(x.id) === r.dataset.g); if (!g || !g.active) return;
-      if (!await Q.ask("🚪", "Botni chiqarasizmi?", `Bot «${esc(g.name)}» dan chiqib ketadi.`, "🚪 Chiqarish")) return;
-      if (!Q.DEMO) await Q.API("owner/leave", { gid: g.id });
-      g.active = 0; Q.ok("🚪 Bot chiqarildi"); render();
-    });
   }
 
+  function draw(p) { if (!S) return; ({ own: drawPanel, ownMsg: drawMsg, ownGr: drawGr, ownSet: drawSet })[p]?.(); }
+
   window.OWNER = {
+    draw,
     async open() {
-      ensurePage(); Q.go("own");
-      if (Q.DEMO) S = JSON.parse(JSON.stringify(DEMO_STATE));
-      else { const r = await Q.API("owner/state", {}); if (!r.ok) { $("ownB").innerHTML = `<div class="empty">❌ Yuklab bo'lmadi</div>`; return; } S = r; }
-      render();
+      ensure();
+      if (!S) {
+        if (Q.DEMO) S = JSON.parse(JSON.stringify(DEMO_STATE));
+        else { const r = await Q.API("owner/state", {}); if (!r.ok) return Q.toast("❌ Ega panelini yuklab bo'lmadi"); S = r; }
+      }
+      Q.go("own");
     }
   };
 })();

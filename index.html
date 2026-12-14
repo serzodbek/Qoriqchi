@@ -452,6 +452,73 @@ body.ah .wrap{padding-bottom:30px}
 .note{font-size:12px;color:var(--dim);text-align:center;margin-top:18px}
 .pe{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.22em;line-height:1}
 .pe svg,.pe img,.pe video{width:100%!important;height:100%!important;display:block;object-fit:contain}
+
+/* ═══ v4: zamonaviy ko'rinish ═══ */
+.card,.menu,.it,.post,.sc,.gpi{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0) 46%),var(--card)!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 34px -26px rgba(0,0,0,.9)}
+body.light .card,body.light .menu,body.light .it,body.light .post,body.light .sc,body.light .gpi{background:var(--card)!important;box-shadow:0 10px 30px -22px rgba(15,40,90,.35)}
+.menu button,.mi,.f,.gpi,.btn,.post .ed button,.acts button{transition:transform .18s cubic-bezier(.3,1.4,.5,1),background .2s,opacity .2s}
+.menu button:active,.mi:active,.f:active,.btn:active,.post .ed button:active,.acts button:active{transform:scale(.97)}
+.sec{letter-spacing:.2px}
+.sec::before{content:"";width:4px;height:16px;border-radius:4px;background:var(--g);margin-right:8px;flex-shrink:0}
+.sec{justify-content:flex-start}.sec a{margin-left:auto}
+nav .n{box-shadow:0 18px 44px -18px rgba(0,0,0,.85),0 1px 0 rgba(255,255,255,.05) inset}
+.addg.own{background:linear-gradient(135deg,rgba(251,191,36,.22),rgba(249,115,22,.16))!important;border-color:rgba(251,191,36,.35)!important}
+/* botga yuborish kartasi */
+.sbot{display:flex;align-items:center;gap:14px;padding:16px;border-radius:22px;margin-bottom:10px;background:linear-gradient(135deg,rgba(59,130,246,.16),rgba(6,182,212,.08));border:1px solid rgba(96,165,250,.28)}
+.sbot .sbi{width:46px;height:46px;border-radius:16px;display:grid;place-items:center;font-size:24px;background:var(--g);flex-shrink:0;box-shadow:0 10px 24px -10px rgba(59,130,246,.9)}
+.sbot .x{flex:1}.sbot b{display:block;font-size:15.5px;font-weight:700}.sbot small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.4}
+/* xabar ko'rinishi: media, tugmalar, premium emoji */
+.bub.hasm{padding-top:0;overflow:hidden}
+.mph{margin:0 -13px 8px;height:132px;display:grid;place-items:center;font-size:15px;font-weight:700;color:#cfe0f5;background:radial-gradient(80% 90% at 30% 20%,rgba(96,165,250,.45),transparent 60%),radial-gradient(70% 80% at 90% 90%,rgba(6,182,212,.35),transparent 60%),#1b2a3d}
+.mph.document,.mph.audio,.mph.voice{height:64px}
+.ce{display:inline-block;animation:cePulse 2.4s ease-in-out infinite}
+@keyframes cePulse{50%{transform:scale(1.18)}}
+.spo{background:rgba(255,255,255,.25);color:transparent;border-radius:4px}
+.ib{max-width:90%;display:grid;gap:4px;margin-top:4px}
+.ibr{display:flex;gap:4px}
+.ibr span{flex:1;position:relative;text-align:center;padding:10px 18px;border-radius:12px;background:rgba(24,37,51,.85);color:#e9eef5;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibr span i{position:absolute;top:3px;right:6px;font-style:normal;font-size:9px;opacity:.7}
+body.light .ibr span{background:rgba(15,40,90,.08);color:var(--ink)}
+.post p .mk{font-size:12px;color:var(--acc);font-weight:700}
+.post p.nomsg{color:var(--muted);font-style:italic}
+.rbox{margin:12px 0;padding:12px 14px;border-radius:16px;background:var(--bg);white-space:pre-wrap;font-size:14px;line-height:1.5;color:#d6deea;max-height:160px;overflow:auto}
+body.light .rbox{color:var(--ink)}
+/* klon */
+.clone{display:flex;align-items:center;gap:14px;padding:16px;border-radius:22px;margin-bottom:10px;background:linear-gradient(135deg,rgba(251,191,36,.13),rgba(239,68,68,.08));border:1px solid rgba(251,191,36,.25)}
+.clone .x{flex:1}.clone b{display:block;font-size:22px;font-weight:800}.clone span{font-size:12.5px;color:var(--muted)}
+.lrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lrow:last-child{border-bottom:0}.lrow .x{flex:1;min-width:0}.lrow b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lrow small{font-size:12px;color:var(--muted)}.lrow time{font-size:12px;color:var(--dim)}
+.lrow .ga{width:38px;height:38px;font-size:14px}
+/* majburiy obuna */
+.fwarn{margin:4px 2px 8px;font-size:12.5px;color:var(--warn);font-weight:600}
+.sw.dis{opacity:.4}
+/* ega rejimi */
+#navO{display:none!important}
+body.own #navM,body.own #navA{display:none!important}
+body.own #navO{display:grid!important}
+body.own nav button.on::before{background:linear-gradient(135deg,#fbbf24,#f97316)!important;box-shadow:0 10px 24px -10px rgba(249,115,22,.85)!important}
+body.own nav button.on{color:#1c1300!important}
+body.own .wrap{padding-bottom:30px}
+#navO .bk{font-size:9.8px!important;letter-spacing:-.4px}
+.ohero{position:relative;overflow:hidden;border-radius:28px;padding:20px;margin-bottom:14px;color:#1c1300;background:radial-gradient(120% 100% at 100% 0%,rgba(255,255,255,.35),transparent 55%),linear-gradient(140deg,#fcd34d,#f59e0b 55%,#ea580c);box-shadow:0 24px 50px -24px rgba(245,158,11,.8)}
+.ohero .t{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;opacity:.85}
+.ohero .big{font-size:42px;font-weight:800;letter-spacing:-1.2px;margin-top:4px}.ohero .big small{font-size:15px;font-weight:600;opacity:.8;letter-spacing:0}
+.ohero .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.ohero .chips div{background:rgba(255,255,255,.28);border-radius:16px;padding:10px 12px}.ohero .chips b{display:block;font-size:17px}.ohero .chips span{font-size:11.5px;opacity:.8}
+.bcard{display:flex;align-items:center;gap:14px;padding:16px;border-radius:22px;margin-bottom:10px;background:var(--card);border:1px solid var(--line);cursor:pointer;width:100%;text-align:left;font:inherit;color:inherit}
+.bcard .x{flex:1}.bcard b{display:block;font-size:15.5px;font-weight:700}.bcard small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.bcard .n{font-size:20px;font-weight:800;color:var(--acc)}
+.tpl{padding:12px 0;border-bottom:1px solid var(--line)}.tpl:last-child{border-bottom:0}
+.tpl .h{display:flex;align-items:center;gap:8px}.tpl .h b{flex:1;font-size:14.5px}
+.tpl p{margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--bg);font-size:13px;line-height:1.45;color:#c9d4e3;white-space:pre-wrap;max-height:84px;overflow:hidden}
+body.light .tpl p{color:var(--ink)}
+.tpl button{border:0;border-radius:12px;padding:8px 12px;font:600 12.5px inherit;background:var(--card2);color:var(--acc);cursor:pointer}
+html:not([lang="uz"]) nav button{font-size:9.2px!important;letter-spacing:-.4px}
+nav button{overflow:hidden;text-overflow:ellipsis}
+.lang4{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.lang4 button{display:flex;align-items:center;gap:8px;border:0;border-radius:16px;padding:13px 14px;font:600 14px inherit;background:var(--bg);color:var(--ink);cursor:pointer;box-shadow:inset 0 0 0 1px var(--line);transition:transform .18s}
+.lang4 button span{font-size:18px}.lang4 button:active{transform:scale(.97)}
+.lang4 button.on{background:rgba(59,130,246,.18);box-shadow:inset 0 0 0 1.5px var(--v)}
 </style>
 </head>
 <body>
@@ -481,16 +548,16 @@ body.ah .wrap{padding-bottom:30px}
       <div class="ob-st"><div><b class="ck">✓</b><i>1</i><span>Botni guruh yoki kanalingizga qo'shing</span></div><div><b class="ck">✓</b><i>2</i><span>Unga <b>admin</b> huquqini bering</span></div><div><b class="ck">✓</b><i>3</i><span>Shu ilovada kerakli funksiyalarni yoqing</span></div></div></div>
     <div class="ob-s"><div class="ob-hero sm"><i class="rg"></i><div class="ob-ic">🛡</div></div><h2>Ko'p ishni bot o'zi qiladi</h2>
       <div class="ob-ft six"><div>🛡<span>Spam va reklamani o'chiradi</span></div><div>🤖<span>Kapcha bilan botlarni to'sadi</span></div><div>📢<span>Majburiy obunani tekshiradi</span></div>
-        <div>🧩<span>Zayavkani savol bilan qabul qiladi</span></div><div>🕵️<span>Admin nomidagi firibgarni chiqaradi</span></div><div>👋<span>Yangi a'zoni kutib oladi</span></div></div></div>
+        <div>🧩<span>Zayavkani savol bilan qabul qiladi</span></div><div>🕵️<span>Admin klonlarini rasm bilan aniqlaydi</span></div><div>👋<span>Yangi a'zoni kutib oladi</span></div></div></div>
     <div class="ob-s"><h2>Guruhdagi buyruqlar</h2><p style="margin-top:6px">Guruhda yozasiz — bot darhol javob beradi</p>
       <div class="ob-chat"><div class="cm me">/me</div><div class="cm bot"><b>🤖 Yordamchi</b>📩 Jasur, ma'lumotlaringiz shaxsiy xabarga yuborildi!<span class="cb">🤖 Botga o'tish</span></div>
         <div class="cm me">@admins yordam kerak</div><div class="cm bot"><b>🤖 Yordamchi</b>🚨 Adminlar, sizni chaqirishyapti!</div></div>
-      <div class="ob-cmd"><span>/me</span><span>/top</span><span>/id</span><span>@admins</span><span>/warns</span><span>/rules</span></div>
-      <div class="ob-cmd adm"><span>/ban</span><span>/mute</span><span>/warn</span><span>/del</span><span>/pin</span><span>/lock</span></div>
-      <p class="hint" style="margin-top:8px">👮 Admin buyruqlari faqat kerakli huquqi bor adminda ishlaydi</p></div>
+      <div class="ob-cmd"><span>/me</span><span>/top</span><span>/id</span><span>@admins</span><span>/rules</span><span>/report</span></div>
+      <div class="ob-cmd adm"><span>/warn</span><span>/unwarn</span><span>/mute</span><span>/ban</span><span>/pin</span><span>/lock</span></div>
+      <p class="hint" style="margin-top:8px">👮 Jazo xabari tagida «Unmute», «Unwarn», «Bekor qilish» tugmalari chiqadi — faqat adminlar bosadi</p></div>
     <div class="ob-s"><div class="ob-hero sm"><i class="rg"></i><div class="ob-ic">📤</div><span class="pl">✈️</span></div>
       <div class="ob-sent"><div>👥 Toshkent bozori <em>✓ yuborildi</em></div><div>👥 IT Uzbekistan <em>✓ yuborildi</em></div><div>👥 Kitobxonlar <em>✓ yuborildi</em></div></div>
-      <h2>Reklamani avtomatlashtiring</h2><p><b>Takroriy xabarlar</b> — guruhlaringizga bot nomidan.<br><b>Avto xabar</b> — boshqa guruhlarga o'z akkauntingizdan, rasm va video bilan.</p></div>
+      <h2>Reklamani avtomatlashtiring</h2><p><b>Takroriy xabarlar</b> — guruhlaringizga bot nomidan.<br><b>Avto xabar</b> — boshqa guruhlarga o'z akkauntingizdan.<br>📩 Xabarni botga yuborasiz — rasm, 💎 premium emoji va tugmalar bilan.</p></div>
     <div class="ob-s"><div class="ob-hero sm"><i class="rg"></i><i class="rg r2"></i><div class="ob-ic">🎉</div></div><h2>Hammasi tayyor!</h2><p style="margin-top:6px">Ilova bo'limlari — pastki menyuda:</p>
       <div class="ob-map"><div><i>🏠</i><b>Asosiy</b><span>bugungi natijalar va hamma bo'limlar</span></div><div><i>🛡</i><b>Himoya</b><span>spam, kapcha, nakrutka</span></div>
         <div><i>📢</i><b>Obuna</b><span>majburiy kanal va guruhlar</span></div><div><i>📥</i><b>Zayavka</b><span>avto qabul va savol</span></div><div><i>📤</i><b>Avto xabar</b><span>akkauntingizdan reklama</span></div></div>
@@ -508,6 +575,7 @@ body.ah .wrap{padding-bottom:30px}
     <div class="hi"><span id="greet">Xayrli kun</span><b id="meName">—</b></div>
     <button class="addg bell" id="hBell" aria-label="Bildirishnomalar">🔔</button>
     <button class="addg" id="hHelp" aria-label="Yordam">?</button>
+    <button class="addg own" id="hOwn" aria-label="Ega paneli" hidden>👑</button>
     <button class="addg" id="hAdd" aria-label="Guruh qo'shish">＋</button>
     <div class="gsw" id="gsw" style="display:none"><div class="ga" id="gsA">K</div><b id="gsN">—</b></div>
   </div>
@@ -540,6 +608,8 @@ body.ah .wrap{padding-bottom:30px}
   <div class="lbl">Ko'rinish</div>
   <div class="card"><h3>🎨 Mavzu</h3><p class="hint" style="margin-top:3px">Ilova ranglarini tanlang</p>
     <div class="th3" id="thSel"><button data-t="dark"><span class="e">🌙</span>Tungi</button><button data-t="light"><span class="e">☀️</span>Kunduzgi</button><button data-t="auto"><span class="e">📱</span>Avtomatik</button></div></div>
+  <div class="card"><h3>🌐 Til</h3><p class="hint" style="margin-top:3px">Ilova va bot xabarlari tili</p>
+    <div class="lang4 notr" id="lgSel"></div></div>
   <div class="lbl">Boshqa</div>
   <div class="menu" id="pfM"></div>
 </section>
@@ -558,6 +628,12 @@ body.ah .wrap{padding-bottom:30px}
   <div class="card"><h3>🤬 Taqiqlangan so'zlar</h3><p class="hint" style="margin-top:4px">Shu so'zlar bor xabar o'chiriladi</p>
     <div class="chips2" id="words"></div>
     <div class="add"><input class="in" id="wIn" placeholder="Yangi so'z…" maxlength="40"><button class="btn sm" id="wAdd">Qo'shish</button></div></div>
+  <div class="lbl">🕵️ Klon himoyasi</div>
+  <div class="clone"><div class="ic i4">🕵️</div><div class="x"><b id="clN">0</b><span>klon aniqlandi — ism, username va profil rasmi solishtiriladi</span></div></div>
+  <div class="card"><h3>🏷 Himoyalangan nomlar</h3><p class="hint" style="margin-top:4px">Adminlar, guruh va kanal nomi avtomatik himoyalanadi. Brendingiz yoki boshqa nomlarni ham qo'shing.</p>
+    <div class="chips2" id="impN"></div>
+    <div class="add"><input class="in" id="impIn" placeholder="Masalan: Kitobai" maxlength="60"><button class="btn sm" id="impAdd">Qo'shish</button></div></div>
+  <div class="card" id="clL"></div>
   <div class="lbl">Nakrutka va bot akkauntlar</div>
   <div class="clean"><div class="ic i6">🧟</div><div class="x"><b id="deadN">0</b><span>o'lik va o'chirilgan akkaunt topildi</span></div><button class="btn sm" id="cleanBtn">Tozalash</button></div>
   <div class="card" id="fakeL"></div>
@@ -567,12 +643,14 @@ body.ah .wrap{padding-bottom:30px}
 <section class="page" id="force">
   <div class="ph"><button class="back sec-back">‹</button><div><h1>📢 Majburiy obuna</h1><p class="gname"></p></div></div>
   <div class="card"><div class="r"><div class="x"><b>Majburiy obuna</b><small>Obuna bo'lmagan a'zoning xabari o'chiriladi</small></div><div class="sw" id="fOn"></div></div>
+    <p class="fwarn" id="fWarn">⚠️ Yoqish uchun avval pastda kanal yoki guruh qo'shing</p>
     <div class="r"><div class="x"><b>🧪 Sinov rejimi</b><small>Adminlarni ham tekshiradi — o'zingiz sinab ko'rish uchun</small></div><div class="sw" id="fTest"></div></div></div>
   <div class="mini3" id="fSt"></div>
   <div class="lbl">Kanal va guruhlar</div>
   <div class="card" id="fList"></div>
-  <div class="add" style="margin-top:0"><input class="in" id="fIn" placeholder="@kanal yoki @guruh" maxlength="40"><button class="btn sm" id="fAdd">Qo'shish</button></div>
-  <p class="hint" style="margin:8px 4px 0">Bot har birida admin bo'lishi kerak.</p>
+  <div class="add" style="margin-top:0"><input class="in" id="fIn" placeholder="@kanal, t.me/kanal yoki -100…" maxlength="60"><button class="btn sm" id="fAdd">Qo'shish</button></div>
+  <div id="fPick"></div>
+  <p class="hint" style="margin:8px 4px 0">Bot har birida admin bo'lishi kerak. Yopiq kanal uchun bot taklif havolasini o'zi yaratadi.</p>
   <div class="lbl">Obuna bo'lmaganga bot yozadi</div>
   <div class="card" style="padding:4px"><textarea class="in" id="fTxt" maxlength="500" hidden></textarea>
     <div class="pv" style="margin-top:0"><div class="bub" id="fPv"></div><div class="kb" id="fKb"></div></div></div>
@@ -655,7 +733,7 @@ body.ah .wrap{padding-bottom:30px}
   <div class="lbl">Yangi a'zoga bot yozadi</div>
   <div class="card" style="padding:4px"><textarea class="in" id="wTxt" maxlength="800" hidden></textarea>
     <div class="pv" style="margin-top:0"><div class="bub" id="wPv"></div><div class="kb"><div>📜 Qoidalar</div></div></div></div>
-  <div class="card"><h3>📜 Qoidalar</h3><textarea class="in" id="rTxt" maxlength="1500" style="margin-top:10px;min-height:150px"></textarea></div>
+  <div class="card"><h3>📜 Qoidalar</h3><p class="hint" style="margin-top:3px">/rules buyrug'i va "📜 Qoidalar" tugmasida chiqadi</p><div class="rbox" id="rBox"></div><button class="btn gh" id="rEdit">✏️ Botda o'zgartirish</button></div>
   <div class="card"><div class="r"><div class="x"><b>🧹 Xizmat xabarlarini o'chirish</b><small>"X qo'shildi", "X chiqdi"</small></div><div class="sw" id="svc"></div></div></div>
 </section>
 </div>
@@ -676,6 +754,43 @@ body.ah .wrap{padding-bottom:30px}
 
 <div id="sh"><div class="bg" id="shBg"></div><div class="box"><div class="grab"></div><div id="shB"></div></div></div>
 
+<script>
+const I18D=[["\"X qo'shildi\", \"X chiqdi\"","«X присоединился», «X вышел»","\"X joined\", \"X left\""],["# a'zo","# участн.","# members"],["# daq","# мин","# min"],["# daq oldin","# мин назад","# min ago"],["# soat oldin","# ч назад","# h ago"],["# kun oldin","# дн назад","# d ago"],["# guruh","# групп","# groups"],["# haftadan yosh akkauntlar","аккаунты младше # недели","accounts younger than # week"],["# kishi","# чел.","# people"],["# kun","# дн","# days"],["# kunda","за # дн","in # days"],["# qadamda boshlang","Начните за # шага","Start in # steps"],["# soat","# ч","# h"],["# ta","# шт","#"],["# ta faol · har # daq · kunlik # ta","# активн. · каждые # мин · # в день","# active · every # min · # per day"],["# ta guruh","# групп","# groups"],["# tadan ko'p bo'lmaydi","Не больше #","No more than #"],["# tadan tanlangan","выбрано из #","selected of #"],["# taklif","# приглаш.","# invites"],["# yangi","# новых","# new"],["# yangi a'zo","# новых участников","# new members"],["yoqilgan","включено","enabled"],["bugun # spam","сегодня # спам","# spam today"],["slow mode # daq","медленный режим # мин","slow mode # min"],["slow mode # s","медленный режим # с","slow mode # s"],["# obunachi","# подписч.","# subscribers"],["spam o'chirildi","спама удалено","spam removed"],["+# bugun","+# сегодня","+# today"],["/rules buyrug'i va \"📜 Qoidalar\" tugmasida chiqadi","Показываются по команде /rules и кнопке «📜 Правила»","Shown by /rules and the \"📜 Rules\" button"],["/start dagi \"🎬 Video qo'llanma\" bosilganda bot shu tugmalar bilan xabar yuboradi.","При нажатии «🎬 Видеоинструкция» в /start бот отправит сообщение с этими кнопками.","When \"🎬 Video guide\" in /start is tapped, the bot sends a message with these buttons."],["/start, bot xabarlari va qo'llanmalar","/start, сообщения бота и инструкции","/start, bot messages and guides"],["/start, kutib olish, zayavka xabarlari","/start, приветствие, сообщения о заявках","/start, welcome, join request messages"],["@kanal, t.me/kanal yoki -#…","@канал, t.me/канал или -#…","@channel, t.me/channel or -#…"],["A'zolar","Участники","Members"],["Admin klonlarini rasm bilan aniqlaydi","Находит клонов админов по фото","Detects admin clones by photo"],["Adminlar, guruh va kanal nomi avtomatik himoyalanadi. Brendingiz yoki boshqa nomlarni ham qo'shing.","Админы, название группы и канала защищены автоматически. Добавьте свой бренд или другие имена.","Admins, group and channel names are protected automatically. Add your brand or other names too."],["Adminlarni ham tekshiradi — o'zingiz sinab ko'rish uchun","Проверяет и админов — чтобы проверить самому","Checks admins too — to test it yourself"],["Akkaunt","Аккаунт","Account"],["Akkauntlar","Аккаунты","Accounts"],["Akkauntlar va sozlamalar","Аккаунты и настройки","Accounts and settings"],["Asosiy","Главная","Home"],["Avto qabul qilish","Автоприём","Auto approve"],["Avto xabar","Авторассылка","Auto post"],["Avtomatik","Авто","Auto"],["Barcha guruhlarga","Во все группы","To all groups"],["Barcha guruhlaringiz bo'yicha","По всем вашим группам","Across all your groups"],["Bazani fayl qilib botga yuborish","Отправить базу файлом в бот","Send the database as a file to the bot"],["Begona ismli spamerlar","Спамеры с чужими именами","Spammers with foreign names"],["Bekor qilish","Отмена","Cancel"],["Bildirishnomalar","Уведомления","Notifications"],["Bosh sahifa","Главная","Home"],["Boshqa","Другое","Other"],["Bot admin bo'lgan faol guruhlar","Активные группы, где бот админ","Active groups where the bot is admin"],["Bot admin bo'lgan kanallaringiz","Ваши каналы, где бот админ","Your channels where the bot is admin"],["Bot bu guruhdan chiqarilgan.","Бот удалён из этой группы.","The bot was removed from this group."],["Bot chatida yozasiz","Напишите в чат бота","Write in the bot chat"],["Bot foydalanuvchilariga","Пользователям бота","To bot users"],["Bot foydalanuvchilari","Пользователи бота","Bot users"],["Bot har birida admin bo'lishi kerak. Yopiq kanal uchun bot taklif havolasini o'zi yaratadi.","Бот должен быть админом в каждом. Для закрытого канала бот сам создаст ссылку-приглашение.","The bot must be an admin in each. For a private channel the bot creates the invite link itself."],["Bot matnlari","Тексты бота","Bot texts"],["Bot nomidan, vaqti bilan · # faol","От имени бота, по расписанию · # активн.","From the bot, on schedule · # active"],["Bot nomidan, vaqti bilan","От имени бота, по расписанию","From the bot, on schedule"],["Bot qanday ishlashi — qisqacha","Как работает бот — коротко","How the bot works — briefly"],["Bot qo'shilgan guruh va kanallar","Группы и каналы с ботом","Groups and channels with the bot"],["Bot shaxsiy chatda oson savol beradi (#+#, olmani tanlang…). To'g'ri javob bersa — avtomatik qabul. Xato bo'lsa — qabul ham, rad ham qilinmaydi, o'zingiz ko'rib chiqasiz. Nakrutka botlari o'tolmaydi.","Бот задаёт простой вопрос в личке (#+#, выберите яблоко…). Ответил верно — заявка принимается. Ошибся — заявка ждёт вашего решения. Боты накрутки не пройдут.","The bot asks an easy question in private chat (#+#, pick the apple…). Correct answer — approved automatically. Wrong — it waits for your decision. Fake-member bots can't pass."],["Bot va soxta akkauntlar rad etiladi, qolganlar qabul qilinadi.","Боты и фейки отклоняются, остальные принимаются.","Bots and fake accounts are declined, others approved."],["Botda tayyorlanadi — rasm, premium emoji, tugmalar bilan","Готовится в боте — с фото, премиум-эмодзи и кнопками","Prepared in the bot — with photo, premium emoji, buttons"],["Botga reklamangizni yuboring (rasm, 💎 premium emoji bilan)","Отправьте рекламу боту (с фото и 💎 премиум-эмодзи)","Send your ad to the bot (with photo, 💎 premium emoji)"],["Botga xabarni yuboring: matn, rasm, video, 💎 premium emoji","Отправьте сообщение боту: текст, фото, видео, 💎 премиум-эмодзи","Send the message to the bot: text, photo, video, 💎 premium emoji"],["Botga yozing:","Напишите боту:","Write to the bot:"],["Botni chiqarasizmi?","Удалить бота?","Remove the bot?"],["Botni guruh yoki kanalingizga qo'shing","Добавьте бота в группу или канал","Add the bot to your group or channel"],["Botni guruhga qo'shish","Добавить бота в группу","Add bot to a group"],["Botni ochgan hamma (bloklaganlardan tashqari)","Все, кто открыл бота (кроме заблокировавших)","Everyone who opened the bot (except those who blocked it)"],["Bu allaqachon qo'shilgan","Уже добавлено","Already added"],["Cheksiz · bot egasi","Безлимит · владелец бота","Unlimited · bot owner"],["Darhol","Сразу","Instantly"],["Du","Пн","Mo"],["Se","Вт","Tu"],["Ch","Ср","We"],["Pa","Чт","Th"],["Ju","Пт","Fr"],["Sh","Сб","Sa"],["Ya","Вс","Su"],["Ega paneli","Панель владельца","Owner panel"],["Eng katta guruhlar","Крупнейшие группы","Largest groups"],["Eng ko'p qo'shganlar","Больше всех добавили","Top inviters"],["Faol a'zolar","Активные участники","Active members"],["Faqat sizga ko'rinadi","Видно только вам","Visible only to you"],["Foydalanuvchilarga yoki barcha guruhlarga","Пользователям или во все группы","To users or to all groups"],["Guruh qo'shish","Добавить группу","Add group"],["Guruh tahlili","Аналитика группы","Group analytics"],["Guruhda shunday ko'rinadi","Так будет в группе","How it looks in the group"],["Guruhda yozasiz — bot darhol javob beradi","Пишете в группе — бот сразу отвечает","Type in the group — the bot replies instantly"],["Guruhdagi Telegram Premium egalari","Владельцы Telegram Premium в группе","Telegram Premium owners in the group"],["Guruhdagi buyruqlar","Команды в группе","Group commands"],["Guruhingizning shaxsiy admini","Личный админ вашей группы","Your group's personal admin"],["Guruhlar","Группы","Groups"],["Guruhlar bo'yicha","По группам","By groups"],["Guruhlarga bot nomidan, belgilangan vaqtda","В группы от имени бота, по расписанию","To groups from the bot, on schedule"],["Guruhlarga yuboriladigan reklama","Реклама для рассылки по группам","The ad sent to groups"],["Guruhlaringizdagi muhim hodisalar","Важные события в ваших группах","Important events in your groups"],["Guruhni boshqarish","Управление группой","Group management"],["Hamma so'rov qabul qilinadi.","Принимаются все заявки.","All requests are approved."],["Hammasi","Все","All"],["Hammasi tayyor!","Всё готово!","All set!"],["Hammasi · #","Все · #","All · #"],["Har bir so'rovni o'zingiz qabul qilasiz.","Каждую заявку вы принимаете сами.","You approve each request yourself."],["Har bir yangi a'zoga","Каждому новому участнику","For every new member"],["Havolalar","Ссылки","Links"],["Himoya","Защита","Protection"],["Hisobingiz va sozlamalar","Ваш аккаунт и настройки","Your account and settings"],["Hisobni nolga tushirasizmi?","Обнулить счёт?","Reset the counter?"],["Ilova bo'limlari — pastki menyuda:","Разделы приложения — в нижнем меню:","App sections — in the bottom menu:"],["Ilova ranglarini tanlang","Выберите цвета приложения","Choose app colors"],["Internet yo'q","Нет интернета","No internet"],["Iqtibos ichida chiqadi","Показывается в цитате","Shown inside a quote"],["Kamida # harf","Минимум # буквы","At least # letters"],["Kanal nomidan yozish","Сообщения от имени канала","Posting as a channel"],["Kanal va guruhlar","Каналы и группы","Channels and groups"],["Kanalni olib tashlaysizmi?","Убрать канал?","Remove the channel?"],["Kapcha","Капча","Captcha"],["Kapcha bilan botlarni to'sadi","Блокирует ботов капчей","Blocks bots with a captcha"],["Kapcha xabari","Сообщение капчи","Captcha message"],["Kerak bo'lsa «➕ Tugma qo'shish» ni bosing","При необходимости нажмите «➕ Добавить кнопку»","If needed, tap \"➕ Add button\""],["Kerak bo'lsa, bot ichida tugma qo'shing","При необходимости добавьте кнопки в боте","If needed, add buttons inside the bot"],["Kerakli bo'limni tanlang — qo'llanma kanalimizda ochiladi 👇","Выберите раздел — инструкция откроется в нашем канале 👇","Choose a section — the guide opens in our channel 👇"],["Keyingisi","Далее","Next"],["Kim nechta odam qo'shgani o'chib ketadi va hisob # dan boshlanadi.","Кто сколько добавил — сотрётся, счёт начнётся с #.","Who added how many will be erased and counting restarts from #."],["Kim nechta odam qo'shganini sanaydi","Считает, кто сколько людей добавил","Counts who added how many people"],["Kim qachon kirdi, chiqdi va jazolandi","Кто когда вошёл, вышел и был наказан","Who joined, left and was punished, and when"],["Kirdi-chiqdi jurnali","Журнал входов и выходов","Join/leave log"],["Klon himoyasi","Защита от клонов","Clone protection"],["Ko'p ishni bot o'zi qiladi","Бот делает многое сам","The bot does a lot by itself"],["Ko'pi bilan # ta akkaunt","Не больше # аккаунтов","Up to # accounts"],["Ko'rinish","Вид","Look"],["Ko'rinishini tekshirib, «📤 Yuborish» ni bosing","Проверьте вид и нажмите «📤 Отправить»","Check the preview and tap \"📤 Send\""],["Kunduzgi","Светлая","Light"],["Tungi","Тёмная","Dark"],["Kutayotganlar","Ожидают","Pending"],["Majburiy obuna","Обязательная подписка","Required subscription"],["Majburiy obuna ogohlantirishi","Предупреждение о подписке","Subscription warning"],["Majburiy obunani tekshiradi","Проверяет обязательную подписку","Checks required subscription"],["Majburiy odam qo'shish","Обязательное приглашение","Required invites"],["Masalan: Kitobai","Например: Kitobai","For example: Kitobai"],["Media cheklovi","Ограничение медиа","Media limit"],["Nakrutka va bot akkauntlar","Накрутка и бот-аккаунты","Fake members and bot accounts"],["Namuna rejimi — bot ulanganda haqiqiy guruhlaringiz ko'rinadi","Демо-режим — после подключения бота появятся ваши группы","Demo mode — your real groups appear once the bot is connected"],["O'chirish","Удалить","Delete"],["O'lik akkauntlarni tozalaysizmi?","Очистить удалённые аккаунты?","Clean up dead accounts?"],["O'tkazib yuborish","Пропустить","Skip"],["O'z akkauntingizdan reklama","Реклама с вашего аккаунта","Ads from your own account"],["O'zgartirish uchun ro'yxatdagi «📩 Xabar» tugmasini bosing","Чтобы изменить, нажмите «📩 Сообщение» в списке","To change it, tap \"📩 Message\" in the list"],["Obuna","Подписка","Subscribe"],["Obuna bo'lmagan a'zo yoza olmaydi","Неподписанный участник не сможет писать","Unsubscribed members can't post"],["Obuna bo'lmagan a'zoning xabari o'chiriladi","Сообщения неподписанных удаляются","Messages from unsubscribed members are deleted"],["Obuna bo'lmaganga bot yozadi","Бот пишет неподписанным","The bot writes to unsubscribed members"],["Obunachilar","Подписчики","Subscribers"],["Ochiq · #","Открытые · #","Open · #"],["Odam qo'shish","Приглашения","Invites"],["Olib tashlash","Убрать","Remove"],["Ommaviy belgilash","Массовые упоминания","Mass mentions"],["Oxirgi # kun, barcha guruhlar","Последние # дн, все группы","Last # days, all groups"],["Oxirgi # kun","Последние # дн","Last # days"],["Oxirgi yuborishlar","Последние отправки","Recent sends"],["PRO foydalanuvchi","PRO-пользователей","PRO users"],["PRO tarif","Тариф PRO","PRO plan"],["Panel","Панель","Panel"],["Premium a'zolar","Premium-участники","Premium members"],["Premium aniqlash","Отметка Premium","Premium detection"],["Profil","Профиль","Profile"],["Qabul qilish","Принять","Approve"],["Qachon yuborilsin","Когда отправлять","When to send"],["Qanday ishlaydi","Как это работает","How it works"],["Qanday qabul qilinsin","Как принимать","How to approve"],["Qaysi guruhlarga","В какие группы","Which groups"],["Qaysi guruhlarga yuborilsin","В какие группы отправлять","Which groups to send to"],["Qaysi guruhni sozlaymiz?","Какую группу настроим?","Which group shall we set up?"],["Qo'llanma","Инструкция","Guide"],["Qo'shimcha himoya","Дополнительная защита","Extra protection"],["Qo'shish","Добавить","Add"],["Rad etasizmi?","Отклонить?","Decline?"],["Rad etish","Отклонить","Decline"],["Rasmsiz akkauntlar","Аккаунты без фото","Accounts without photo"],["Reklama","Реклама","Ads"],["Reklamangiz o'z akkauntingizdan, avtomatik","Ваша реклама с вашего аккаунта, автоматически","Your ad from your own account, automatically"],["Reklamani avtomatlashtiring","Автоматизируйте рекламу","Automate your ads"],["Salomlashuv","Приветствие","Welcome"],["Salomlashuv va qoidalar","Приветствие и правила","Welcome and rules"],["Salomlashuv xabari","Приветственное сообщение","Welcome message"],["Saqlagandan keyin bot sizdan xabarni so'raydi — rasm, premium emoji va tugmalar bilan","После сохранения бот попросит сообщение — с фото, премиум-эмодзи и кнопками","After saving, the bot asks for the message — with photo, premium emoji and buttons"],["Savol yoki taklif bo'lsa yozing","Пишите, если есть вопрос или идея","Write if you have a question or idea"],["Shu hafta eng ko'p yozganlar","Больше всех писали на этой неделе","Most active this week"],["Shu hafta eng ko'p yozganlar. Har dushanba yangidan boshlanadi.","Больше всех писали на этой неделе. Обнуляется каждый понедельник.","Most active this week. Resets every Monday."],["Shu ilovada kerakli funksiyalarni yoqing","Включите нужные функции в этом приложении","Turn on the features you need in this app"],["Shu so'zlar bor xabar o'chiriladi","Сообщения с этими словами удаляются","Messages with these words are deleted"],["Siz","Вы","You"],["So'rovlarni avto qabul qiladi","Автоматически принимает заявки","Approves requests automatically"],["So'rovlarni bot o'zi qabul qiladi","Бот сам принимает заявки","The bot approves requests itself"],["So'zni o'chirasizmi?","Удалить слово?","Delete the word?"],["Sozlamalar","Настройки","Settings"],["Sozlash","Настройка","Setup"],["Spam va reklama","Спам и реклама","Spam and ads"],["Spam va reklamani o'chiradi","Удаляет спам и рекламу","Deletes spam and ads"],["Spam, reklama va soxta akkauntlardan","От спама, рекламы и фейков","From spam, ads and fake accounts"],["Statistika, matnlar, videolar, xabar yuborish","Статистика, тексты, видео, рассылка","Stats, texts, videos, broadcasts"],["Tahrirlash","Изменить","Edit"],["Takroriy xabar butunlay o'chiriladi va boshqa yuborilmaydi.","Сообщение будет удалено и больше не отправится.","The recurring post will be deleted and never sent again."],["Takroriy xabarlar","Повторяющиеся сообщения","Recurring posts"],["Tanlangan · #","Выбрано · #","Selected · #"],["Tanlangan","Выбрано","Selected"],["Telegramda guruh tanlash oynasi ochiladi","В Telegram откроется выбор группы","Telegram will open the group picker"],["Tezkor amallar","Быстрые действия","Quick actions"],["To'xtatilgan","Остановлено","Stopped"],["Tozalash","Очистить","Clean"],["Tugmani bosing — bot sizga yozadi","Нажмите кнопку — бот вам напишет","Tap the button — the bot will message you"],["Ulangan akkauntlar va sozlamalar","Подключённые аккаунты и настройки","Connected accounts and settings"],["Video qo'llanma xabari","Сообщение видеоинструкции","Video guide message"],["Video qo'llanmalar","Видеоинструкции","Video guides"],["Video qo'llanma tugmalari","Кнопки видеоинструкции","Video guide buttons"],["Video qo'llanma","Видеоинструкция","Video guide"],["Xabar","Сообщение","Message"],["Xabar bot orqali yuboriladi","Сообщение отправляется через бота","The message is sent via the bot"],["Xabar botda tayyorlangan","Сообщение готово в боте","The message is ready in the bot"],["Xabar guruh tepasiga pin qilinadi","Сообщение закрепляется вверху группы","The message is pinned at the top of the group"],["Xabar hali yuborilmagan…","Сообщение ещё не отправлено…","No message yet…"],["Xabar tayyor","Сообщение готово","Message ready"],["Xabar yuborish","Рассылка","Broadcast"],["Xabaringiz imzosiz yuboriladi, # tagacha akkaunt ulash mumkin.","Сообщения без подписи, можно подключить до # аккаунтов.","Messages go without a signature, up to # accounts."],["Xabarni o'chirasizmi?","Удалить сообщение?","Delete the post?"],["Xavf signali","Сигнал тревоги","Alarm"],["Xayrli tong","Доброе утро","Good morning"],["Xayrli kun","Добрый день","Good afternoon"],["Xayrli kech","Добрый вечер","Good evening"],["Yangi a'zo yozishi uchun avval odam qo'shishi kerak","Новичок должен пригласить людей, чтобы писать","New members must invite people before posting"],["Yangi a'zoga bot yozadi","Бот пишет новичку","The bot writes to newcomers"],["Yangi a'zoni kutib oladi","Приветствует новичков","Welcomes newcomers"],["Yangi guruh yoki kanal ulash","Подключить группу или канал","Connect a new group or channel"],["Yangi ochilgan akkauntlar","Новые аккаунты","Newly created accounts"],["Yangi so'z…","Новое слово…","New word…"],["Yangi takroriy xabar","Новое повторяющееся сообщение","New recurring post"],["Yangisi kelganda oldingisi o'chadi","Старое удаляется при новом","The old one is deleted when a new one arrives"],["Yopish","Закрыть","Close"],["Yordam","Помощь","Support"],["Yordamchi'ga xush kelibsiz!","Добро пожаловать в Yordamchi!","Welcome to Yordamchi!"],["Yuqoridan kimga yuborishni tanlang — bot sizga yozadi","Выберите получателей выше — бот вам напишет","Choose recipients above — the bot will message you"],["Zaxira nusxa","Резервная копия","Backup"],["Zayavka","Заявки","Requests"],["Zayavka ko'rib chiqilayotganda","Заявка на рассмотрении","Request under review"],["Zayavka qabul qilinganda","Заявка принята","Request approved"],["Zayavka savoli oldidan","Перед вопросом к заявке","Before the request question"],["Zayavka tashlaganga bot yozadi","Бот пишет подавшему заявку","The bot writes to the applicant"],["Zayavkalar","Заявки","Join requests"],["Zayavkani savol bilan qabul qiladi","Принимает заявки через вопрос","Approves requests with a question"],["a'zo","участн.","members"],["admin","админ","admin"],["admin, guruh yoki kanalga o'xshatilgan akkauntlarni aniqlaydi","находит аккаунты, похожие на админа, группу или канал","detects accounts imitating an admin, group or channel"],["akkauntingizdan reklama","реклама с аккаунта","ads from your account"],["arab, xitoy belgili ismlar","имена с арабскими, китайскими символами","names with Arabic or Chinese characters"],["avto qabul va savol","автоприём и вопрос","auto approve and question"],["avto xabar ishlamoqda","авторассылок работает","auto posts running"],["bo'sh joy bilan ajratib","через пробел","separated by spaces"],["boshqa joydan uzatilgan xabarlar","пересланные сообщения","forwarded messages"],["bot admin emas — tekshirilmaydi","бот не админ — не проверяется","bot is not admin — not checked"],["botni bloklagan","заблокировали бота","blocked the bot"],["bugun spam o'chirildi","спама удалено сегодня","spam removed today"],["bugungi natijalar va hamma bo'limlar","итоги дня и все разделы","today's results and all sections"],["chiqarildi","удалён","removed"],["chiqdi","вышел","left"],["faol","активн.","active"],["guruh","группа","group"],["guruhidan o'chirilgan va o'lik akkauntlar chiqarib yuboriladi. Buni ortga qaytarib bo'lmaydi.","— удалённые аккаунты будут исключены. Это нельзя отменить.","— deleted accounts will be removed. This can't be undone."],["hammasi","все","all"],["hammasini tanlash","выбрать все","select all"],["hammasini olib tashlash","снять все","unselect all"],["har # soatda","каждые # ч","every # h"],["har hafta","каждую неделю","weekly"],["har kuni","каждый день","daily"],["har soatda","каждый час","hourly"],["himoyada","под защитой","protected"],["o'chiq","выкл","off"],["hozir","сейчас","now"],["huquqini bering","права","rights"],["jami","всего","total"],["jami a'zo","всего участников","total members"],["jim qilindi","замьючен","muted"],["mute qilindi","замьючен","muted"],["kanal","канал","channel"],["kanal nomidan yozilgan xabarlarni o'chiradi","удаляет сообщения от имени каналов","deletes messages posted as a channel"],["kishi obuna bo'ldi","чел. подписались","people subscribed"],["kapchadan o'tmadi","не прошёл капчу","failed captcha"],["ketma-ket ko'p yozganni jim qilish","мьют за частые сообщения","mute for rapid messages"],["keyingisi","следующая","next"],["kirdi","вошёл","joined"],["klon aniqlandi — ism, username va profil rasmi solishtiriladi","клонов найдено — сравниваются имя, username и фото","clones detected — name, username and photo are compared"],["ko'p odamni @ bilan chaqirish","упоминание многих через @","tagging many people with @"],["kutmoqda","ожидают","waiting"],["majburiy kanal va guruhlar","обязательные каналы и группы","required channels and groups"],["o'lik va o'chirilgan akkaunt topildi","удалённых аккаунтов найдено","dead and deleted accounts found"],["obuna bo'ldi","подписались","subscribed"],["ogohlantirildi","предупреждён","warned"],["warn oldi","получил варн","got a warn"],["ommaviy kirish yoki chiqishda ogohlantiradi","предупреждает о массовом входе или выходе","alerts on mass joins or leaves"],["premium a'zolarga belgi qo'yish","отмечать premium-участников","mark premium members"],["profil rasmi yo'q — tekshiriladi","нет фото профиля — проверяются","no profile photo — checked"],["spam, kapcha, nakrutka","спам, капча, накрутка","spam, captcha, fakes"],["t.me, http… havolali xabarlar","сообщения со ссылками t.me, http…","messages with t.me, http… links"],["taklif","приглашений","invites"],["tayyor","готово","ready"],["tekshirildi","проверено","checked"],["username yo'q","нет username","no username"],["xabar o'chirildi","сообщений удалено","messages deleted"],["yangi a'zo","новых участников","new members"],["yangi a'zo tugmani bosmaguncha yoza olmaydi","новичок не пишет, пока не нажмёт кнопку","newcomers can't post until they tap the button"],["yangi a'zolarga rasm/video taqiq","запрет фото/видео для новичков","no photos/videos for newcomers"],["yozish yopiq","писать нельзя","posting closed"],["yuborildi","отправлено","sent"],["zayavka","заявок","requests"],["zayavka ko'rib chiqishni kutmoqda.","заявок ждут рассмотрения.","requests are waiting for review."],["qo'shilgan","добавлена","added"],["kun qoldi","дн осталось","days left"],["Har qancha vaqtda","Как часто","How often"],["Kechiktirish","Задержка","Delay"],["Saqlanmoqda, qayta bosing","Сохраняется, нажмите ещё раз","Saving, tap again"],["savolga javob kutilmoqda","ждём ответа на вопрос","waiting for an answer"],["Boshlash","Начать","Start"],["Avval roziligingizni belgilang","Сначала отметьте согласие","Tick your consent first"],["Saqlanmadi","Не сохранено","Not saved"],["Takroriy xabar saqlanmadi","Сообщение не сохранено","Recurring post not saved"],["Yoqish uchun avval pastda kanal yoki guruh qo'shing","Чтобы включить, сначала добавьте канал или группу ниже","To turn on, first add a channel or group below"],["shubhali","подозрительный","suspicious"],["Jazo","Наказания","Penalties"],["\"Bot nima qila oladi\" ro'yxati","Список «Что умеет бот»","\"What the bot can do\" list"],["Akkaunt ulandi","Аккаунт подключён","Account connected"],["Hammasini qabul qilish","Принять все","Approve all"],["Qo'shildi","Добавлено","Added"],["Qo'shildi va yoqildi","Добавлено и включено","Added and enabled"],["Saqlandi","Сохранено","Saved"],["Tekshirish","Проверить","Check"],["Xabar saqlandi","Сообщение сохранено","Message saved"],["ishlayapti · bugun # ta","работает · сегодня #","working · # today"],["ishonchli","надёжный","trusted"],["Bot xabarlari","Сообщения бота","Bot messages"],["Botda","В боте","In bot"],["Botda o'zgartirish","Изменить в боте","Edit in bot"],["Namuna: matn botda o'zgartiriladi","Демо: текст меняется в боте","Demo: the text is edited in the bot"],["Ega panelini ochib bo'lmadi","Не удалось открыть панель владельца","Couldn't open the owner panel"],["Ega panelini yuklab bo'lmadi","Не удалось загрузить панель владельца","Couldn't load the owner panel"],["Kod # xonali bo'ladi","Код из # цифр","The code has # digits"],["Raqam to'liq emas","Номер неполный","The number is incomplete"],["Username noto'g'ri. Yopiq kanal bo'lsa — botni u yerga admin qiling, ro'yxatda chiqadi","Неверный username. Для закрытого канала — сделайте бота админом, он появится в списке","Wrong username. For a private channel — make the bot an admin there, it will appear in the list"],["savolga xato javob berdi","ответил неверно","answered wrong"],["Guruhga qo'shish","Добавить в группу","Add to group"],["Kirdi","Вошли","Joined"],["Chiqdi","Вышли","Left"],["Qator qo'shish","Добавить строку","Add line"],["Tugma qo'shish","Добавить кнопку","Add button"],["Yana akkaunt qo'shish","Добавить ещё аккаунт","Add another account"],["Yangi guruh qo'shish","Добавить новую группу","Add new group"],["PRO bilan # tagacha akkaunt","до # аккаунтов с PRO","up to # accounts with PRO"],["PRO · cheksiz (bot egasi)","PRO · безлимит (владелец бота)","PRO · unlimited (bot owner)"],["PRO: # tagacha akkaunt, xabarlar ular orqali navbat bilan yuboriladi.","PRO: до # аккаунтов, сообщения отправляются по очереди.","PRO: up to # accounts, messages rotate between them."],["FREE: # ta akkaunt.","FREE: # аккаунт.","FREE: # account."],["PRO bilan # tagacha akkaunt navbat bilan ishlaydi.","С PRO до # аккаунтов работают по очереди.","With PRO up to # accounts work in rotation."],["Yangi ulangan akkaunt birinchi # kun kuniga # tadan ko'p yubormaydi.","Новый аккаунт первые # дня отправляет не больше # в день.","A newly connected account sends no more than # a day for the first # days."],["Guruhlar orasida qisqa tanaffus qilinadi.","Между группами делается пауза.","There's a short pause between groups."],["kunlik PRO faollashdi!","-дневный PRO активирован!","-day PRO activated!"],["Mavzu","Тема","Theme"],["Bot nomi","Имя бота","Bot name"],["Bot nomini yozing","Введите имя бота","Enter the bot name"],["Himoyalangan nomlar","Защищённые имена","Protected names"],["Assalomu alaykum","Здравствуйте","Hello"],["Kamida bitta guruh tanlang","Выберите хотя бы одну группу","Choose at least one group"],["Jazo xabari tagida «Unmute», «Unwarn», «Bekor qilish» tugmalari chiqadi — faqat adminlar bosadi","Под сообщением о наказании — кнопки «Unmute», «Unwarn», «Отмена», их жмут только админы","Penalty messages get \"Unmute\", \"Unwarn\", \"Cancel\" buttons — admins only"],["Qo'lda","Вручную","Manual"],["Premium emoji","Премиум-эмодзи","Premium emoji"],["Premium emoji guruhda faqat ulangan akkauntda Telegram Premium bo'lsa ko'rinadi.","Премиум-эмодзи видны в группе, только если у аккаунта есть Telegram Premium.","Premium emoji show in groups only if the connected account has Telegram Premium."],["Bitta xabar barcha tanlangan guruhlarga yuboriladi.","Одно сообщение отправляется во все выбранные группы.","One message is sent to all selected groups."],["Boshlash uchun botni guruhga admin qiling!","Чтобы начать, сделайте бота админом группы!","To start, make the bot a group admin!"],["Slow mode'li guruhlarda bot navbatini kutadi. Reklamaga ruxsat bor guruhlarni tanlang.","В группах с медленным режимом бот ждёт очереди. Выбирайте группы, где разрешена реклама.","In slow-mode groups the bot waits its turn. Pick groups that allow ads."],["Telegram botga a'zolar ro'yxatini bermaydi — bu yerda bot ko'rgan (yozgan yoki kirgan) a'zolar hisoblanadi.","Telegram не даёт боту список участников — здесь учтены те, кого бот видел (писал или вошёл).","Telegram doesn't give bots the member list — this counts members the bot has seen (posted or joined)."],["Yuborish tugagach, natija (yetib bordi / bormadi) botga keladi.","После отправки итог (доставлено / нет) придёт в бот.","When sending finishes, the result (delivered / not) comes to the bot."],["«✏️ Botda» ni bosing — bot hozirgi matnni ko'rsatib, yangisini so'raydi.","Нажмите «✏️ В боте» — бот покажет текущий текст и попросит новый.","Tap \"✏️ In bot\" — the bot shows the current text and asks for a new one."],["Saqlandi — /start yangilandi","Сохранено — /start обновлён","Saved — /start updated"],["Saqlash","Сохранить","Save"],["Bugun","Сегодня","Today"],["Batafsil statistika","Подробная статистика","Detailed stats"],["Kunlik limit (har akkauntga)","Дневной лимит (на аккаунт)","Daily limit (per account)"],["Statistika · # kun","Статистика · # дн","Stats · # days"],["Statistika","Статистика","Statistics"],["Nusxalandi","Скопировано","Copied"],["Mahkamlash","Закрепить","Pin"],["mahkamlanadi","закрепляется","pinned"],["Botni ochish","Открыть бота","Open bot"],["Qoidalar","Правила","Rules"],["Qoidalar saqlandi","Правила сохранены","Rules saved"],["Qoidalar hali yozilmagan","Правила ещё не написаны","No rules yet"],["Avval kanal yoki guruh qo'shing","Сначала добавьте канал или группу","Add a channel or group first"],["Kanal · #","Канал · #","Channel · #"],["Zaxira nusxa botga yuborildi","Резервная копия отправлена в бот","Backup sent to the bot"],["# marta","# раз","# times"],["Avval xabarni botga yuboring","Сначала отправьте сообщение боту","Send the message to the bot first"],["Botga o'ting — xabarni o'sha yerga yuboring","Перейдите в бот — отправьте сообщение туда","Go to the bot — send the message there"],["Xabarni botga yuborasiz — rasm, 💎 premium emoji va tugmalar bilan.","Сообщение отправляете боту — с фото, 💎 премиум-эмодзи и кнопками.","You send the message to the bot — with photo, 💎 premium emoji and buttons."],["rasm bor","есть фото","has photo"],["rasm yo'q","нет фото","no photo"],["Guruhlar ro'yxatini yangilash","Обновить список групп","Refresh the group list"],["Ha, nolga tushirish","Да, обнулить","Yes, reset"],["Hisob yangidan boshlandi","Счёт начат заново","Counter restarted"],["Hisobni yangidan boshlash","Начать счёт заново","Restart counting"],["Xabarni almashtirish","Заменить сообщение","Replace message"],["Yangilandi","Обновлено","Updated"],["Guruh qidirish…","Поиск группы…","Search groups…"],["Qidirish…","Поиск…","Search…"],["Bu guruhda yozish yopiq","В этой группе писать нельзя","Posting is closed in this group"],["Yopiq kanal","Закрытый канал","Private channel"],["# tugma","# кнопок","# buttons"],["Tugmalar saqlandi","Кнопки сохранены","Buttons saved"],["Tugmalarni o'zgartirish","Изменить кнопки","Edit buttons"],["Tugmali xabar akkauntingizdan «via @Yordamrbot» orqali ketadi.","Сообщение с кнопками уйдёт с вашего аккаунта «via @Yordamrbot».","A message with buttons goes from your account \"via @Yordamrbot\"."],["Oxirgi aniqlanganlar","Недавно найденные","Recently detected"],["Rasm","Фото","Photo"],["Matn","Текст","Text"],["premium emoji","премиум-эмодзи","premium emoji"],["O'chirildi","Выключено","Disabled"],["Olib tashlandi","Убрано","Removed"],["Yuborish","Отправить","Send"],["Adminlar, sizni chaqirishyapti!","Админы, вас зовут!","Admins, you're being called!"],["Akkaunt uzildi","Аккаунт отключён","Account disconnected"],["Bot chiqarildi","Бот удалён","Bot removed"],["Chiqarish","Удалить","Remove"],["Chiqgan · #","Удалён · #","Left · #"],["Boshqaruv paneli","Панель управления","Control panel"],["Himoyani sozlash","Настроить защиту","Set up protection"],["Telegram cheklov qo'ysa, yuborish o'zi to'xtaydi va sizga xabar keladi.","Если Telegram ограничит аккаунт, отправка остановится, и вы получите сообщение.","If Telegram restricts the account, sending stops and you get a message."],["Botga o'tish","Перейти в бот","Go to bot"],["Tekshirib","С проверкой","With check"],["Taqiqlangan so'zlar","Запрещённые слова","Banned words"],["Savol","Вопрос","Question"],["Sinov rejimi","Тестовый режим","Test mode"],["Eskisini o'chirish","Удалять старое","Delete the old one"],["Ha, tozalash","Да, очистить","Yes, clean"],["Spam","Спам","Spam"],["Tekshiruv boshlandi — natija botga keladi","Проверка началась — итог придёт в бот","Check started — the result comes to the bot"],["Xizmat xabarlarini o'chirish","Удалять служебные сообщения","Delete service messages"],["eskisi o'chadi","старое удаляется","old one deleted"],["Guruh · #","Группы · #","Groups · #"],["Xabarni botga yuboring","Отправьте сообщение боту","Send the message to the bot"],["Matn, rasm, video yoki fayl — bezaklari va premium emojilari bilan","Текст, фото, видео или файл — с оформлением и премиум-эмодзи","Text, photo, video or file — with formatting and premium emoji"],["Botga yuborish","Отправить боту","Send to bot"],["Botga o'tildi","Переход в бот","Opening the bot"],["Tushunarli","Понятно","Got it"],["Haqiqiy botda ilova yopiladi va bot sizga","В реальном боте приложение закроется, и бот напишет вам","In the real bot the app closes and the bot writes to you"],["Akkaunt ulanmagan","Аккаунт не подключён","No account connected"],["Akkaunt ulash","Подключить аккаунт","Connect account"],["Akkauntni ulash","Подключить аккаунт","Connect account"],["Yuborilmoqda","Отправляется","Sending"],["bugun yuborildi","отправлено сегодня","sent today"],["akkaunt","аккаунт","account"],["FREE tarif","Тариф FREE","FREE plan"],["Bepul tarif","Бесплатный тариф","Free plan"],["PRO olish — bepul","Получить PRO — бесплатно","Get PRO — free"],["do'st","друзей","friends"],["kunlik PRO","-дневный PRO","-day PRO"],["Muddatni uzaytirish","Продлить срок","Extend"],["xabar ostiga","под сообщением —","under the message —"],["qo'shiladi","добавляется","is added"],["Guruhlarga","В группы","To groups"],["Telegram Premium","Telegram Premium","Telegram Premium"],["Til","Язык","Language"],["Ilova va bot xabarlari tili","Язык приложения и сообщений бота","Language of the app and bot messages"],["Guruh tanlang","Выберите группу","Choose a group"],["Guruhni tanlang","Выберите группу","Choose a group"],["To'xtatish","Остановить","Stop"],["Avto xabar ishga tushdi","Авторассылка запущена","Auto post started"],["To'xtatildi","Остановлено","Stopped"],["Yoqildi","Включено","Enabled"],["Hali guruh yo'q","Пока нет групп","No groups yet"],["Yangilash","Обновить","Refresh"],["Hech narsa topilmadi","Ничего не найдено","Nothing found"],["Hali kanal yoki guruh qo'shilmagan","Каналы и группы ещё не добавлены","No channels or groups yet"],["Hali so'z yo'q","Слов пока нет","No words yet"],["Qo'shimcha nom yo'q","Дополнительных имён нет","No extra names"],["Hali takroriy xabar yo'q","Повторяющихся сообщений нет","No recurring posts yet"],["Hali yozuv yo'q","Записей пока нет","No records yet"],["Hali hech kim odam qo'shmagan","Пока никто никого не добавил","Nobody has invited anyone yet"],["Bu hafta hali hech kim yozmagan","На этой неделе ещё никто не писал","Nobody has posted this week yet"],["Kutayotgan zayavka yo'q","Нет ожидающих заявок","No pending requests"],["Hozircha hech narsa yo'q","Пока ничего нет","Nothing yet"],["Qabul qilindi","Принята","Approved"],["Rad etildi","Отклонена","Declined"],["Telefon raqam","Номер телефона","Phone number"],["Tasdiqlash kodi","Код подтверждения","Confirmation code"],["Kod yuborish","Отправить код","Send code"],["Kirish","Войти","Log in"],["Akkauntdan chiqasizmi?","Выйти из аккаунта?","Log out of the account?"],["Chiqish","Выйти","Log out"],["Akkauntlar soni","Количество аккаунтов","Number of accounts"],["Imzo","Подпись","Signature"],["yo'q","нет","none"],["ha","да","yes"],["@username va reklama matnlari","@username и рекламные тексты","@username and ad texts"]];
+/* ══════ 🌐 Tillar: o'zbek (lotin), ўзбек (кирилл), русский, english ══════ */
+const LANGS=[["uz","O'zbekcha","🇺🇿"],["cyr","Ўзбекча","🇺🇿"],["ru","Русский","🇷🇺"],["en","English","🇬🇧"]];
+const LANG=(()=>{ try{ const v=localStorage.getItem("qr_lang"); if(v) return v; }catch(e){} const c=(window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code||"").slice(0,2); return c==="ru"?"ru":c==="en"?"en":"uz"; })();
+function cyrl(s){ /* o'zbek lotin → kirill */
+  const W=w=>{ if(/^[A-Z]{2,}$/.test(w)||/^@|\/|\.\w|^https?/.test(w)) return w;
+    let o="",i=0; const L=w.length;
+    const map={a:"а",b:"б",d:"д",f:"ф",g:"г",h:"ҳ",i:"и",j:"ж",k:"к",l:"л",m:"м",n:"н",o:"о",p:"п",q:"қ",r:"р",s:"с",t:"т",u:"у",v:"в",x:"х",y:"й",z:"з",c:"с",w:"в"};
+    while(i<L){ const c=w[i], lo=c.toLowerCase(), up=c!==lo, nx=(w[i+1]||"").toLowerCase(), ap=/['’ʻ`]/.test(w[i+1]||"");
+      const put=t=>{ o+=up?(t[0].toUpperCase()+t.slice(1)):t; };
+      if(lo==="o"&&ap){ put("ў"); i+=2; continue; } if(lo==="g"&&ap){ put("ғ"); i+=2; continue; }
+      if(lo==="s"&&nx==="h"){ put("ш"); i+=2; continue; } if(lo==="c"&&nx==="h"){ put("ч"); i+=2; continue; }
+      if(lo==="y"&&nx==="o"&&!ap){ put("ё"); i+=2; continue; } if(lo==="y"&&nx==="u"){ put("ю"); i+=2; continue; } if(lo==="y"&&nx==="a"){ put("я"); i+=2; continue; } if(lo==="y"&&nx==="e"){ put("е"); i+=2; continue; }
+      if(lo==="e"){ put(i===0?"э":"е"); i++; continue; }
+      if(/['’ʻ`]/.test(c)&&i>0){ o+="ъ"; i++; continue; }
+      o+=map[lo]?(up?map[lo].toUpperCase():map[lo]):c; i++; }
+    return o; };
+  return s.replace(/[@\w./:'’ʻ`-]+/g,W); }
+let TRX=null; const TRM={};
+(function(){ if(LANG==="uz") return; const col=LANG==="ru"?1:LANG==="en"?2:0;
+  const keys=[]; for(const r of I18D){ TRM[r[0]]=col?r[col]:cyrl(r[0]); keys.push(r[0]); }
+  keys.sort((a,b)=>b.length-a.length);
+  const esc_=k=>k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/#/g,"(?:\\d[\\d\\s]*\\d|\\d)");
+  TRX=new RegExp("(?<![\\p{L}'’ʻ])(?:"+keys.map(esc_).join("|")+")(?![\\p{L}'’ʻ])","gu"); })();
+const NUMRX=/\d[\d\s]*\d|\d/g;
+function tr(s){ if(!TRX||!s||!/[A-Za-z]/.test(s)) return s;
+  return s.replace(TRX,m=>{ const nums=m.match(NUMRX)||[]; const t=TRM[m.replace(NUMRX,"#")]; if(t==null) return m; let i=0; return t.replace(/#/g,()=>nums[i++]??"#"); }); }
+const NOTR=".notr,.bub,.rbox,.tpl p,#words,#impN,input,textarea,script,style,code";
+function trNode(n){ if(n.nodeType===3){ const p=n.parentElement; if(!p||p.closest(NOTR)) return; const v=n.nodeValue, t=tr(v); if(t!==v) n.nodeValue=t; return; }
+  if(n.nodeType!==1||n.closest?.(NOTR)) return;
+  for(const a of ["placeholder","title","aria-label"]){ const v=n.getAttribute?.(a); if(v){ const t=tr(v); if(t!==v) n.setAttribute(a,t); } }
+  const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT); let x; while(x=w.nextNode()){ if(x.nodeType===3) trNode(x); else for(const a of ["placeholder","title","aria-label"]){ const v=x.getAttribute(a); if(v){ const t=tr(v); if(t!==v) x.setAttribute(a,t); } } } }
+if(LANG!=="uz"){ document.documentElement.lang=LANG==="cyr"?"uz-Cyrl":LANG;
+  const start=()=>{ trNode(document.body); new MutationObserver(ms=>{ for(const m of ms){ if(m.type==="characterData") trNode(m.target); else m.addedNodes.forEach(trNode); } }).observe(document.body,{childList:true,subtree:true,characterData:true}); };
+  document.body?start():document.addEventListener("DOMContentLoaded",start); }
+</script>
 <script>
 {
 const tg=window.Telegram?.WebApp, DEMO=!tg?.initData;
@@ -698,7 +813,7 @@ const days=(base,k)=>[...Array(30)].map((_,i)=>Math.max(0,Math.round(base*(.55+i
 const NM=["Dilnoza","Jasur","Madina","Sardor","Nilufar","Bekzod","Shahzoda","Aziz"];
 const mk=(name,mem,i)=>({name,mem,
   type:"group",spam:{links:true,ads:true,forward:i===0,flood:true,mention:false,media:false,chan:true},words:["reklama","kazino","stavka"],
-  captcha:{on:i===0},imp:true,alert:true,
+  captcha:{on:i===0},imp:true,alert:true,imp_names:i===0?["Kitobxonlar"]:[],clones:[7,2,0][i],clone_log:i===2?[]:[{n:"Sherzodd",note:"admin: Sherzod",m:35},{n:"Kitobxonlar Admin",note:"group: Kitobxonlar | Muhokama",m:600}],
   active:NM.map((n,k)=>({n,u:k%2?null:n.toLowerCase()+"_uz",v:Math.max(1,[212,96,30][i]-k*[23,11,4][i])})),
   log:[["join","kirdi","Dilnoza",""],["ban","chiqarildi","CRYPTO BOT","admin Sherzod nomidan"],["leave","chiqdi","Bekzod",""],["mute","jim qilindi","Aziz","flood · 10 daqiqa"],["join","kirdi","Madina","qo'shdi: Jasur"],["warn","ogohlantirildi","Sardor","2/3"],["kick","chiqarildi","5823…","kapchadan o'tmadi"]].map(([k,t,n,note],j)=>({k,t,n,note,m:[2,9,25,48,90,180,400][j]})),
   prem:{n:[312,140,3][i],seen:[3900,1500,30][i],list:["Shahzoda","Jasur","Nilufar","Sardor","Madina"].slice(0,[5,4,2][i]).map((n,k)=>({n,u:k%2?null:n.toLowerCase(),m:[5,40,200,800,3000][k]}))},
@@ -720,17 +835,31 @@ let ME={owner:DEMO,refs:3,need:7,pro_until:0,notif_seen:0}, NOTIF=DEMO?[
   {gid:0,k:"warn",t:"⚠️ Bot <b>@kitobxonlar_chat</b> da admin emas — majburiy obuna shu kanal uchun ishlamayapti.",ts:Date.now()-36e5},
   {gid:1,k:"imp",t:"🕵️ Sardor Admin admin <b>Sardor</b> nomini o'g'irlagani uchun chiqarildi.",ts:Date.now()-2e7},
   {gid:0,k:"alert",t:"🚨 Bir daqiqada <b>23 ta</b> odam kirdi — nakrutka yoki hujum bo'lishi mumkin.",ts:Date.now()-9e7}]:[];
-const POSTS=[{id:1,txt:"📚 Kitobai botimizda kitob yutib oling!\n💎 Do'stlaringizni taklif qiling — reytingda birinchi bo'ling 👇",btn:"📚 Botni ochish",every:"6",time:"",groups:[0,1],pin:false,delPrev:true,on:true,sent:128},
-  {id:2,txt:"☀️ Xayrli tong, aziz a'zolar! Bugun ham faol bo'lamiz 💪",btn:"",every:"day",time:"08:00",groups:[0],pin:false,delPrev:false,on:true,sent:41},
-  {id:3,txt:"📢 Haftalik e'lon: yakshanba kuni onlayn uchrashuv bo'ladi!",btn:"",every:"week",time:"18:00",groups:[0,1,2],pin:true,delPrev:true,on:false,sent:6}];
-let cur=0; const g=()=>G[cur];
+const POSTS=[{id:1,c:{type:"photo",text:"📚 Kitobai botimizda kitob yutib oling!\n💎 Do'stlaringizni taklif qiling — reytingda birinchi bo'ling 👇",ents:[{type:"bold",offset:3,length:35}],btns:[[{t:"📚 Botni ochish",u:"https://t.me/Kitobai_robot"}]]},every:"6",time:"",groups:[0,1],pin:false,delPrev:true,on:true,sent:128},
+  {id:2,c:{type:"text",text:"☀️ Xayrli tong, aziz a'zolar! Bugun ham faol bo'lamiz 💪",ents:[],btns:[]},every:"day",time:"08:00",groups:[0],pin:false,delPrev:false,on:true,sent:41},
+  {id:3,c:{type:"text",text:"📢 Haftalik e'lon: yakshanba kuni onlayn uchrashuv bo'ladi!",ents:[{type:"bold",offset:3,length:14}],btns:[]},every:"week",time:"18:00",groups:[0,1,2],pin:true,delPrev:true,on:false,sent:6}];
+let cur=0; const g=()=>G[cur]; let CHANS=DEMO?[{id:"@Kitobai",n:"Kitobai | Kanal"},{id:"-1001987654321",n:"Yopiq kanal (VIP)"}]:[];
 let BOT="Yordamrbot";
 const API=(p,b)=>fetch("/api/"+p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:tg.initData,...b})}).then(r=>r.json()).catch(()=>({ok:false,error:"Internet yo'q"}));
 const act=async(a,b)=>{ if(DEMO) return {ok:true}; const r=await API("action",{a,gid:g()?.id,...b}); if(!r.ok){ hap("error"); toast("❌ "+(r.error||"Xato")); } return r; };
 
+/* ══════ Botga yuborish: xabarlar endi bot chatida tayyorlanadi ══════ */
+async function askBot(k,extra={},demoDone){ hap("light");
+  if(DEMO){ sheet(`<div class="askb"><div class="ai">📩</div><h2>Botga o'tildi</h2><p class="hint">Haqiqiy botda ilova yopiladi va bot sizga <b>«xabarni shu yerga yuboring»</b> deb yozadi. Xabarni (rasm, premium emoji bilan) yuborasiz, tugmalarni ham o'sha yerda qo'shasiz.</p><button class="btn" id="aOk">Tushunarli</button></div>`); $("aOk").onclick=()=>{ close(); demoDone&&demoDone(); }; return; }
+  const r=await API("ask",{k,...extra}); if(!r.ok){ hap("error"); toast("❌ "+(r.error||"Xato")); return; }
+  hap("success"); toast("📩 Botga o'ting — xabarni o'sha yerga yuboring"); setTimeout(()=>tg.close(),900); }
+const KIND={text:"📝 Matn",photo:"🖼 Rasm",video:"🎬 Video",animation:"🎞 GIF",document:"📎 Fayl",audio:"🎵 Audio",voice:"🎤 Ovozli"};
+function entHTML(text,ents){ text=text||""; const T={bold:["<b>","</b>"],italic:["<i>","</i>"],underline:["<u>","</u>"],strikethrough:["<s>","</s>"],code:["<code>","</code>"],spoiler:['<span class="spo">',"</span>"]};
+  const ev=[]; (ents||[]).forEach((e,i)=>{ let o=T[e.type]; if(e.type==="text_link") o=[`<a href="${esc(e.url)}" target="_blank" rel="noopener">`,"</a>"]; if(e.type==="custom_emoji") o=['<span class="ce">',"</span>"]; if(!o) return; ev.push([e.offset,1,i,o[0]],[e.offset+e.length,0,i,o[1]]); });
+  ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||(a[1]?a[2]-b[2]:b[2]-a[2])); let out="",pos=0; for(const [at,,,tag] of ev){ out+=esc(text.slice(pos,at))+tag; pos=at; } return out+esc(text.slice(pos)); }
+const ibtns=b=>(b&&b.length)?`<div class="ib">${b.map(r=>`<div class="ibr">${r.map(x=>`<span>${esc(x.t)}<i>↗</i></span>`).join("")}</div>`).join("")}</div>`:"";
+function cBubble(c,name,extra=""){ if(!c) return `<div class="pv"><div class="bub" style="opacity:.6"><span class="nm">${esc(name)}</span>Xabar hali yuborilmagan…<em>—</em></div></div>`;
+  const media=c.type&&c.type!=="text"?`<div class="mph ${c.type}">${KIND[c.type]||"📎"}</div>`:"";
+  return `<div class="pv"><div class="bub ${media?"hasm":""}">${media}<span class="nm">${esc(name)}</span>${entHTML(c.text,c.ents)}${extra}<em>hozir</em></div>${ibtns(c.btns)}</div>`; }
+
 /* ══════ Navigatsiya ══════ */
 const PARENT={stat:"home",posts:"home",prof:"home"};
-const AHP=["ah","ahMsg","ahGr","ahAcc"], SEC=["protect","force","join","adds","wel","act","log","prem"];
+const AHP=["ah","ahMsg","ahGr","ahAcc"], OWP=["own","ownMsg","ownGr","ownSet"], SEC=["protect","force","join","adds","wel","act","log","prem"];
 const SUBSEC={adds:"home",wel:"home",act:"home",log:"home",prem:"home"};
 const secIdx=t=>G.map((x,i)=>[x,i]).filter(([x])=>t==="join"||x.type!=="channel").map(([,i])=>i); let gpTarget="protect";
 let page="home";
@@ -738,8 +867,8 @@ window.go=(p,picked)=>{ if(!$(p)) return; if(SEC.includes(p)&&!picked){ const L=
   page=p; const tb=p==="gp"?gpTarget:p, tab=PARENT[p]||SUBSEC[tb]||tb;
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===tab));
   document.querySelectorAll(".page").forEach(s=>s.classList.toggle("on",s.id===p));
-  document.body.classList.toggle("subp",!!PARENT[p]); document.body.classList.toggle("ah",AHP.includes(p));
-  window.scrollTo(0,0); tick(); if(AHP.includes(p)) drawAH(); else if(G.length) draw(); if(p==="prof") drawProf(); if(tg?.BackButton) (PARENT[p]||SUBSEC[p]||(SEC.includes(p)&&secIdx(p).length>1))?tg.BackButton.show():tg.BackButton.hide(); };
+  document.body.classList.toggle("subp",!!PARENT[p]); document.body.classList.toggle("ah",AHP.includes(p)); document.body.classList.toggle("own",OWP.includes(p));
+  window.scrollTo(0,0); tick(); if(OWP.includes(p)) window.OWNER?.draw?.(p); else if(AHP.includes(p)) drawAH(); else if(G.length) draw(); if(p==="prof") drawProf(); if(tg?.BackButton) (PARENT[p]||SUBSEC[p]||(SEC.includes(p)&&secIdx(p).length>1))?tg.BackButton.show():tg.BackButton.hide(); };
 
 const back=()=>{ if(SEC.includes(page)&&secIdx(page).length>1){ gpTarget=page; page="gp"; go("gp"); } else go(PARENT[page]||"home"); };
 tg?.BackButton?.onClick?.(back);
@@ -781,7 +910,7 @@ function spark(arr){ const mx=Math.max(1,...arr), pts=arr.map((v,i)=>[i/(arr.len
   const d=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
   return `<defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
     <path d="${d} L300 70 L0 70Z" fill="url(#sg)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`; }
-function drawHome(){
+function drawHome(){ $("hOwn").hidden=!ME.owner;
   const h=new Date().getHours(); $("greet").textContent=h<11?"Xayrli tong ☀️":h<17?"Xayrli kun 👋":"Xayrli kech 🌙";
   $("meName").textContent=U.name; const me=$("me"); me.innerHTML=U.photo?`<img src="${esc(U.photo)}" alt="">`:esc(U.name[0].toUpperCase()); if(!U.photo) me.setAttribute("style",col(U.name));
   if(window.ME_STATUS){ me.insertAdjacentHTML("beforeend",`<span class="st"><span class="pe" data-pe="${esc(window.ME_STATUS)}"></span></span>`); me.querySelectorAll(".pe").forEach(peFill); }
@@ -828,19 +957,23 @@ tg?.onEvent?.("themeChanged",()=>theme==="auto"&&applyTheme()); applyTheme();
 function drawProf(){ const u=tg?.initDataUnsafe?.user||{}, pro=isPro();
   $("pfTop").innerHTML=`<div class="av" style="${U.photo?"":col(U.name)}">${U.photo?`<img src="${esc(U.photo)}" alt="">`:esc(U.name[0].toUpperCase())}</div>
     <h2>${esc(U.name)}</h2><p>${u.username?"@"+esc(u.username)+" · ":""}ID: ${u.id||"8750786548"}</p>
-    <div class="tags"><span class="${pro?"pro":""}">${pro?"⭐ PRO · "+daysLeft()+" kun":"FREE tarif"}</span>${u.is_premium||DEMO?"<span>💎 Telegram Premium</span>":""}</div>`;
+    <div class="tags"><span class="${pro?"pro":""}">${pro?(ME.owner?"⭐ PRO · cheksiz (bot egasi)":"⭐ PRO · "+daysLeft()+" kun"):"FREE tarif"}</span>${u.is_premium||DEMO?"<span>💎 Telegram Premium</span>":""}</div>`;
   const jt=G.reduce((a,x)=>a+x.join.total,0), mem=G.reduce((a,x)=>a+x.mem,0);
   $("pfSt").innerHTML=`<div><b style="color:var(--acc)">${G.length}</b><span>guruh</span></div><div><b>${N(mem)}</b><span>a'zo</span></div><div><b>${N(AH.plan.refs)}</b><span>taklif</span></div>`;
-  $("pfM").innerHTML=[["pro","i4","⭐",pro?"PRO tarif":"PRO olish — bepul",pro?`${daysLeft()} kun qoldi`:`${REF_NEED} do'st taklif qiling — 7 kunlik PRO`],
+  $("pfM").innerHTML=[["pro","i4","⭐",pro?"PRO tarif":"PRO olish — bepul",pro?(ME.owner?"Cheksiz · bot egasi":`${daysLeft()} kun qoldi`):`${REF_NEED} do'st taklif qiling — 7 kunlik PRO`],
     ["gr","i5","➕","Botni guruhga qo'shish","Yangi guruh yoki kanal ulash"],
     ...(ME.owner?[["own","i6","👑","Ega paneli","Statistika, matnlar, videolar, xabar yuborish"]]:[]),
     ["help","i1","❓","Qo'llanma","Bot qanday ishlashi — qisqacha"],
     ["sup","i2","💬","Yordam","Savol yoki taklif bo'lsa yozing"]].map(([k,c,e,t,d])=>`<button class="mi" data-k="${k}"><div class="ic ${c}">${e}</div><div class="x"><b>${t}</b><small>${d}</small></div><i>›</i></button>`).join("");
   $("pfM").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>({pro:proSheet,gr:()=>$("gpAdd").onclick(),help:obShow,own:loadOwner,
     sup:()=>{ const u2="https://t.me/"+BOT; tg?.openTelegramLink?tg.openTelegramLink(u2):toast("Bot chatida yozasiz"); }})[b.dataset.k]()); }
-$("me").onclick=()=>go("prof");
+$("lgSel").innerHTML=LANGS.map(([k,t,f])=>`<button data-l="${k}" class="${k===LANG?"on":""}"><span>${f}</span>${t}</button>`).join("");
+$("lgSel").onclick=async e=>{ const b=e.target.closest("button"); if(!b||b.dataset.l===LANG) return; tick();
+  try{ localStorage.setItem("qr_lang",b.dataset.l); }catch(_){}
+  if(!DEMO) await API("action",{a:"lang",lang:b.dataset.l}); hap("success"); location.reload(); };
+$("me").onclick=()=>go("prof"); $("hOwn").onclick=()=>loadOwner();
 /* 👑 Ega paneli: kodi faqat egaga serverdan beriladi */
-window.QR={$,esc,N,sheet,close,ask,toast,ok,hap,tick,API,DEMO,go,tg,av,col,ago,PARENT,get BOT(){ return BOT; },get TPL(){ return TPL; },set TPL(v){ TPL=v; }};
+window.QR={$,esc,N,sheet,close,ask,toast,ok,hap,tick,API,DEMO,go,tg,av,col,ago,PARENT,askBot,entHTML,cBubble,KIND,get page(){ return page; },get BOT(){ return BOT; },get TPL(){ return TPL; },set TPL(v){ TPL=v; }};
 async function loadOwner(){ if(window.OWNER) return window.OWNER.open();
   try{ const js=DEMO?await (await fetch("owner.js")).text():await (await fetch("/api/owner/js",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:tg.initData})})).text();
     new Function(js)(); window.OWNER.open(); }catch(e){ toast("❌ Ega panelini ochib bo'lmadi"); } }
@@ -860,32 +993,46 @@ $("obSkip").onclick=obHide; $("hHelp").onclick=obShow;
 const SPAM=[["links","🔗","Havolalar","t.me, http… havolali xabarlar"],["ads","📣","Reklama","@username va reklama matnlari"],["forward","↪️","Forward","boshqa joydan uzatilgan xabarlar"],
   ["flood","🌊","Flood","ketma-ket ko'p yozganni jim qilish"],["mention","🔔","Ommaviy belgilash","ko'p odamni @ bilan chaqirish"],["media","🖼","Media cheklovi","yangi a'zolarga rasm/video taqiq"],["chan","📣","Kanal nomidan yozish","kanal nomidan yozilgan xabarlarni o'chiradi"]];
 const CAP=[["on","🤖","Kapcha","yangi a'zo tugmani bosmaguncha yoza olmaydi"]];
-const EXTRA=[["imp","🕵️","Admin nomidan firibgarlik","ismini adminga o'xshatganlarni chiqaradi"],["alert","🚨","Xavf signali","ommaviy kirish yoki chiqishda ogohlantiradi"]];
+const EXTRA=[["imp","🕵️","Klon himoyasi","admin, guruh yoki kanalga o'xshatilgan akkauntlarni aniqlaydi"],["alert","🚨","Xavf signali","ommaviy kirish yoki chiqishda ogohlantiradi"]];
 const FAKE=[["nophoto","📸","Rasmsiz akkauntlar","profil rasmi yo'q — tekshiriladi"],["newacc","🆕","Yangi ochilgan akkauntlar","1 haftadan yosh akkauntlar"],
   ["arabic","🈲","Begona ismli spamerlar","arab, xitoy belgili ismlar"],["premium","⭐","Premium aniqlash","premium a'zolarga belgi qo'yish"]];
 function rows(list,obj,box){ $(box).innerHTML=list.map(([k,e,t,s])=>`<div class="r"><div class="ic i1" style="background:var(--card2)">${e}</div><div class="x"><b>${t}</b><small>${s}</small></div><div class="sw ${obj[k]?"on":""}" data-k="${k}"></div></div>`).join("");
   $(box).querySelectorAll(".sw").forEach(s=>s.onclick=()=>{ obj[s.dataset.k]=!obj[s.dataset.k]; s.classList.toggle("on"); hap("success"); toast(obj[s.dataset.k]?"✅ Yoqildi":"⏸ O'chirildi"); }); }
 function drawProtect(){ const x=g(); rows(SPAM,x.spam,"spamL"); rows(CAP,x.captcha,"capL"); rows(EXTRA,x,"extraL"); rows(FAKE,x.fake,"fakeL"); $("deadN").textContent=x.fake.dead;
   $("cleanBtn").disabled=DEMO&&!x.fake.dead;
+  $("clN").textContent=N(x.clones||0);
+  $("impN").innerHTML=(x.imp_names||[]).map((w,i)=>`<span class="chip">${esc(w)}<button data-i="${i}">✕</button></span>`).join("")||`<span class="hint">Qo'shimcha nom yo'q</span>`;
+  $("impN").querySelectorAll("button").forEach(b=>b.onclick=()=>{ x.imp_names.splice(+b.dataset.i,1); ok("🗑 Olib tashlandi"); draw(); });
+  const CL_=x.clone_log||[]; $("clL").innerHTML=`<h3>🕵️ Oxirgi aniqlanganlar</h3>`+(CL_.length?CL_.slice(0,8).map(c=>`<div class="lrow">${av(c.n)}<div class="x"><b>${esc(c.n)}</b><small>→ ${esc(c.note.replace(/^admin: /,"admin ").replace(/^group: /,"guruh ").replace(/^channel: /,"kanal ").replace(/^name: /,""))}</small></div><time>${ago(c.m)}</time></div>`).join(""):`<p class="hint" style="margin-top:8px">Hali klon aniqlanmagan 👍 Topilsa, guruhga rasmli ogohlantirish chiqadi va adminlar «⛔ Ban» yoki «✅ Klon emas» ni bosadi.</p>`);
   $("words").innerHTML=x.words.map((w,i)=>`<span class="chip">${esc(w)}<button data-i="${i}">✕</button></span>`).join("")||`<span class="hint">Hali so'z yo'q</span>`;
   $("words").querySelectorAll("button").forEach(b=>b.onclick=async()=>{ const w=x.words[+b.dataset.i]; if(!await ask("🤬","So'zni o'chirasizmi?",`«${esc(w)}» endi taqiqlanmaydi.`,"O'chirish")) return; x.words.splice(x.words.indexOf(w),1); draw(); }); }
 $("wAdd").onclick=()=>{ const w=$("wIn").value.trim().toLowerCase(); if(!w) return; if(!g().words.includes(w)) g().words.push(w); $("wIn").value=""; ok("✅ Qo'shildi"); draw(); };
 $("wIn").onkeydown=e=>{ if(e.key==="Enter") $("wAdd").click(); };
+$("impAdd").onclick=()=>{ const w=$("impIn").value.trim(); if(w.length<3){ toast("Kamida 3 harf"); return; } const L=g().imp_names=g().imp_names||[]; if(L.length>=20){ toast("20 tadan ko'p bo'lmaydi"); return; } if(!L.includes(w)) L.push(w); $("impIn").value=""; ok("✅ Qo'shildi"); draw(); };
+$("impIn").onkeydown=e=>{ if(e.key==="Enter") $("impAdd").click(); };
 $("cleanBtn").onclick=async()=>{ if(!await ask("🧹","O'lik akkauntlarni tozalaysizmi?",`<b style="color:var(--ink)">${esc(g().name)}</b> guruhidan o'chirilgan va o'lik akkauntlar chiqarib yuboriladi. Buni ortga qaytarib bo'lmaydi.`,"🧹 Ha, tozalash")) return; if(!DEMO){ if((await act("clean")).ok) ok("🧹 Tekshiruv boshlandi — natija botga keladi"); return; } const n=g().fake.dead; if(!n) return; g().fake.dead=0; ok(`🧹 ${n} ta o'lik akkaunt chiqarildi`); draw(); };
 
 /* ══════ MAJBURIY OBUNA ══════ */
 function drawForce(){ const f=g().force; sw("fOn",f.on); sw("fTest",f.test);
   $("fSt").innerHTML=`<div><b style="color:var(--acc)">${N(f.list.reduce((a,c)=>a+c.n,0))}</b><span>obuna bo'ldi</span></div><div><b>${N(f.wait)}</b><span>kutmoqda</span></div><div><b>${N(f.del)}</b><span>xabar o'chirildi</span></div>`;
-  $("fList").innerHTML=f.list.map((c,i)=>`<div class="r"><div class="ic ${c.t==="kanal"?"i2":"i5"}">${c.t==="kanal"?"📢":"👥"}</div><div class="x"><b>${esc(c.id)} ${c.ok===false?"⚠️":"✅"}</b><small>${c.ok===false?`<span style="color:var(--bad)">bot admin emas — tekshirilmaydi</span>`:`${c.t} · ${N(c.n)} kishi obuna bo'ldi`}</small></div><button class="chip" data-i="${i}" style="border:0;color:var(--bad);cursor:pointer;padding:8px 12px">O'chirish</button></div>`).join("")||`<p class="hint">Hali kanal yoki guruh qo'shilmagan</p>`;
+  const fName=c=>c.id.startsWith("-100")?(c.nm||CHANS.find(x=>x.id===c.id)?.n||"Yopiq kanal")+" 🔒":c.id;
+  const pick=CHANS.filter(x=>!f.list.some(l=>l.id===x.id));
+  $("fPick").innerHTML=pick.length?`<div class="lbl">Bot admin bo'lgan kanallaringiz</div><div class="pick" style="margin-top:0">${pick.map(x=>`<button data-c="${esc(x.id)}">${x.id.startsWith("-100")?"🔒":"📢"} ${esc(x.n)}</button>`).join("")}</div>`:"";
+  $("fPick").querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ const x=CHANS.find(y=>y.id===b.dataset.c); fPush(x.id,x.n); });
+  $("fList").innerHTML=f.list.map((c,i)=>`<div class="r"><div class="ic ${c.t==="kanal"?"i2":"i5"}">${c.t==="kanal"?"📢":"👥"}</div><div class="x"><b>${esc(fName(c))} ${c.ok===false?"⚠️":"✅"}</b><small>${c.ok===false?`<span style="color:var(--bad)">bot admin emas — tekshirilmaydi</span>`:`${c.t} · ${N(c.n)} kishi obuna bo'ldi`}</small></div><button class="chip" data-i="${i}" style="border:0;color:var(--bad);cursor:pointer;padding:8px 12px">O'chirish</button></div>`).join("")||`<p class="hint">Hali kanal yoki guruh qo'shilmagan</p>`;
   $("fList").querySelectorAll("[data-i]").forEach(b=>b.onclick=async()=>{ const c=f.list[+b.dataset.i]; if(!await ask("📢","Kanalni olib tashlaysizmi?",`${esc(c.id)} majburiy obunadan olib tashlanadi.`,"Olib tashlash")) return; f.list.splice(f.list.indexOf(c),1); ok("🗑 Olib tashlandi"); draw(); });
   
   $("fPv").innerHTML=`<span class="nm">🛡 ${esc(TPL.bot_name)}</span>${esc(TPL.txt_force.replace(/\{ism\}/g,"Jasur"))}<em>hozir</em>`;
-  $("fKb").innerHTML=f.list.map(c=>`<div>${c.t==="kanal"?"📢":"👥"} ${esc(c.id)}</div>`).join("")+"<div>✅ Tekshirish</div>"; }
+  $("fKb").innerHTML=f.list.map(c=>`<div>${c.t==="kanal"?"📢":"👥"} ${esc(fName(c))}</div>`).join("")+"<div>✅ Tekshirish</div>";
+  $("fOn").classList.toggle("dis",!f.list.length); $("fWarn").hidden=!!f.list.length; }
 $("fTest").onclick=()=>{ g().force.test=!g().force.test; ok(g().force.test?"🧪 Sinov rejimi yoqildi — endi sizni ham tekshiradi":"⏸ Sinov rejimi o'chirildi"); draw(); };
-$("fOn").onclick=()=>{ g().force.on=!g().force.on; ok(g().force.on?"📢 Yoqildi":"⏸ O'chirildi"); draw(); };
-$("fAdd").onclick=()=>{ let c=$("fIn").value.trim().replace(/^https?:\/\/t\.me\//,""); if(!c) return; if(!c.startsWith("@")) c="@"+c;
-  if(!/^@[A-Za-z0-9_]{4,32}$/.test(c)){ hap("error"); toast("❌ Username noto'g'ri"); return; }
-  if(!g().force.list.some(l=>l.id===c)) g().force.list.push({t:/chat|guruh|group/i.test(c)?"guruh":"kanal",id:c,n:0}); $("fIn").value=""; ok("✅ Qo'shildi"); draw(); };
+$("fOn").onclick=()=>{ const f=g().force; if(!f.on&&!f.list.length){ hap("error"); toast("📢 Avval kanal yoki guruh qo'shing"); $("fIn").focus(); return; } f.on=!f.on; ok(f.on?"📢 Yoqildi":"⏸ O'chirildi"); draw(); };
+function fPush(id,name){ const f=g().force; if(f.list.length>=10){ toast("10 tadan ko'p bo'lmaydi"); return; } if(f.list.some(l=>l.id===id)){ toast("Bu allaqachon qo'shilgan"); return; }
+  f.list.push({t:/chat|guruh|group/i.test(id+(name||""))?"guruh":"kanal",id,n:0,nm:name||""}); if(f.list.length===1&&!f.on) f.on=true; ok(f.list.length===1?"✅ Qo'shildi va yoqildi":"✅ Qo'shildi"); draw(); }
+$("fAdd").onclick=()=>{ let c=$("fIn").value.trim().replace(/^https?:\/\/t\.me\//,"").replace(/\/$/,""); if(!c) return;
+  if(/^-100\d{5,}$/.test(c)) return ($("fIn").value="",fPush(c)); if(!c.startsWith("@")) c="@"+c;
+  if(!/^@[A-Za-z0-9_]{4,32}$/.test(c)){ hap("error"); toast("❌ Username noto'g'ri. Yopiq kanal bo'lsa — botni u yerga admin qiling, ro'yxatda chiqadi"); return; }
+  $("fIn").value=""; fPush(c); };
 $("fTxt").oninput=()=>{ g().force.txt=$("fTxt").value; drawForce(); };
 
 /* ══════ ZAYAVKA ══════ */
@@ -920,16 +1067,16 @@ const when=p=>EV[p.every]+(p.time?` · ${p.time}`:"");
 function drawPosts(){ const act=POSTS.filter(p=>p.on);
   $("pSt").innerHTML=`<div><b style="color:var(--acc)">${act.length}</b><span>faol</span></div><div><b>${N(POSTS.reduce((a,p)=>a+p.sent,0))}</b><span>yuborildi</span></div><div><b>${act.length?"14:00":"—"}</b><span>keyingisi</span></div>`;
   $("pList").innerHTML=POSTS.map((p,i)=>`<div class="post ${p.on?"":"off"}"><div class="h"><div class="ic i5">⏰</div><div class="x"><b>${when(p)}</b><span>${p.groups.map(k=>esc(G[k].name)).join(", ")}</span></div><div class="sw ${p.on?"on":""}" data-t="${i}"></div></div>
-    <p>${esc(p.txt)}</p><div class="tg">${p.btn?`<span>🔘 ${esc(p.btn)}</span>`:""}${p.pin?"<span>📌 mahkamlanadi</span>":""}${p.delPrev?"<span>🧹 eskisi o'chadi</span>":""}<span>📨 ${p.sent} marta</span></div>
-    <div class="ed"><button data-e="${i}">✏️ Tahrirlash</button><button data-s="${i}">🚀 Hozir yuborish</button></div></div>`).join("")||`<div class="empty">Hali takroriy xabar yo'q</div>`;
+    ${p.c?`<p>${p.c.type!=="text"?`<b class="mk">${KIND[p.c.type]}</b> `:""}${entHTML(p.c.text,p.c.ents)}</p>`:p.txt?`<p>${esc(p.txt)}</p>`:`<p class="nomsg">📩 Xabar hali botga yuborilmagan</p>`}<div class="tg">${(p.c?.btns||[]).length?`<span>🔘 ${p.c.btns.reduce((a,r)=>a+r.length,0)} tugma</span>`:p.btn?`<span>🔘 ${esc(p.btn)}</span>`:""}${p.pin?"<span>📌 mahkamlanadi</span>":""}${p.delPrev?"<span>🧹 eskisi o'chadi</span>":""}<span>📨 ${p.sent} marta</span></div>
+    <div class="ed"><button data-e="${i}">⚙️ Sozlash</button><button data-m="${i}">📩 Xabar</button><button data-s="${i}">🚀 Yuborish</button></div></div>`).join("")||`<div class="empty">Hali takroriy xabar yo'q</div>`;
   $("pList").querySelectorAll("[data-t]").forEach(s=>s.onclick=()=>{ const p=POSTS[+s.dataset.t]; p.on=!p.on; ok(p.on?"▶️ Yoqildi":"⏸ To'xtatildi"); draw(); });
   $("pList").querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>editPost(+b.dataset.e));
-  $("pList").querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{ const p=POSTS[+b.dataset.s]; if(!DEMO) await flush(); const r=await act("send_post",{id:p.id}); if(!r.ok) return; p.sent++; ok(`🚀 ${DEMO?p.groups.length:r.n} ta guruhga yuborildi`); draw(); }); }
+  $("pList").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>postMsg(POSTS[+b.dataset.m]));
+  $("pList").querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{ const p=POSTS[+b.dataset.s]; if(!p.c&&!p.txt){ hap("error"); toast("📩 Avval xabarni botga yuboring"); return; } if(!DEMO) await flush(); const r=await act("send_post",{id:p.id}); if(!r.ok) return; p.sent++; ok(`🚀 ${DEMO?p.groups.length:r.n} ta guruhga yuborildi`); draw(); }); }
 function editPost(i){
-  const p=i==null?{id:Date.now(),txt:"",btn:"",every:"day",time:"09:00",groups:[cur],pin:false,delPrev:true,on:true,sent:0}:{...POSTS[i],groups:[...POSTS[i].groups]};
+  const p=i==null?{id:0,c:null,every:"day",time:"09:00",groups:[cur],pin:false,delPrev:true,on:true,sent:0}:{...POSTS[i],groups:[...POSTS[i].groups]};
   sheet(`<h2>${i==null?"Yangi takroriy xabar":"Tahrirlash"}</h2>
-    <textarea class="in" id="eT" maxlength="2000" placeholder="Xabar matni…">${esc(p.txt)}</textarea>
-    <div class="lbl">Tugma (ixtiyoriy)</div><input class="in" id="eB" placeholder="📚 Kanalga o'tish | https://t.me/kanal" maxlength="300" value="${esc(p.btn)}">
+    <div class="sbot" style="margin:0"><div class="sbi">📩</div><div class="x"><b>${p.c||p.txt?"Xabar botda tayyorlangan":"Xabar bot orqali yuboriladi"}</b><small>${p.c||p.txt?"O'zgartirish uchun ro'yxatdagi «📩 Xabar» tugmasini bosing":"Saqlagandan keyin bot sizdan xabarni so'raydi — rasm, premium emoji va tugmalar bilan"}</small></div></div>
     <div class="lbl">Qachon yuborilsin</div>
     <div class="pick" id="eE">${Object.entries(EV).map(([k,t])=>`<button data-v="${k}" class="${p.every===k?"on":""}">${t}</button>`).join("")}</div>
     <div id="eTimeBox" style="margin-top:10px"><input class="in" id="eTime" type="time" value="${p.time||"09:00"}"></div>
@@ -937,20 +1084,23 @@ function editPost(i){
     <div class="pick" id="eG">${G.map((x,k)=>`<button data-v="${k}" class="${p.groups.includes(k)?"on":""}">${esc(x.name)}</button>`).join("")}</div>
     <div class="card" style="margin-top:14px"><div class="r"><div class="x"><b>📌 Mahkamlash</b><small>Xabar guruh tepasiga pin qilinadi</small></div><div class="sw ${p.pin?"on":""}" id="ePin"></div></div>
       <div class="r"><div class="x"><b>🧹 Eskisini o'chirish</b><small>Yangisi kelganda oldingisi o'chadi</small></div><div class="sw ${p.delPrev?"on":""}" id="eDel"></div></div></div>
-    <div class="pv"><div class="bub" id="ePv"></div><div class="kb" id="ePvK"></div></div>
+    <div id="ePv"></div>
     <div style="display:grid;grid-template-columns:${i==null?"1fr":"1fr 1fr"};gap:8px;margin-top:14px">${i==null?"":'<button class="btn gh" id="eX" style="color:var(--bad)">🗑 O\'chirish</button>'}<button class="btn" id="eS">💾 Saqlash</button></div>`);
-  const pv=()=>{ $("ePv").innerHTML=`<span class="nm">🤖 ${esc(TPL.bot_name)}</span>${esc($("eT").value||"Xabar matni…")}<em>${$("eTime").value||"hozir"}</em>`; $("ePvK").innerHTML=$("eB").value?`<div>${esc($("eB").value.split("|")[0].trim())}</div>`:""; };
+  const pv=()=>{ $("ePv").innerHTML=cBubble(p.c||(p.txt?{type:"text",text:p.txt,ents:[],btns:[]}:null),"🤖 "+TPL.bot_name); };
   const tb=()=>{ $("eTimeBox").style.display=["day","week"].includes(p.every)?"":"none"; };
-  $("eT").oninput=pv; $("eB").oninput=pv; $("eTime").oninput=pv; pv(); tb();
+  pv(); tb();
   $("eE").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; p.every=b.dataset.v; $("eE").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); tb(); tick(); };
   $("eG").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; const k=+b.dataset.v; p.groups=p.groups.includes(k)?p.groups.filter(x=>x!==k):[...p.groups,k]; b.classList.toggle("on"); tick(); };
   $("ePin").onclick=()=>{ p.pin=!p.pin; sw("ePin",p.pin); }; $("eDel").onclick=()=>{ p.delPrev=!p.delPrev; sw("eDel",p.delPrev); };
-  $("eS").onclick=()=>{ p.txt=$("eT").value.trim(); p.btn=$("eB").value.trim(); p.time=["day","week"].includes(p.every)?$("eTime").value:"";
-    if(!p.txt){ hap("error"); toast("✍️ Xabar matnini yozing"); return; } if(!p.groups.length){ hap("error"); toast("👥 Kamida bitta guruh tanlang"); return; }
-    if(i==null) POSTS.unshift(p); else POSTS[i]=p; close(); ok(i==null?"✅ Takroriy xabar qo'shildi":"💾 Saqlandi"); draw(); };
+  $("eS").onclick=async()=>{ p.time=["day","week"].includes(p.every)?$("eTime").value:"";
+    if(!p.groups.length){ hap("error"); toast("👥 Kamida bitta guruh tanlang"); return; }
+    if(i==null){ if(DEMO) p.id=Date.now(); POSTS.unshift(p); } else POSTS[i]=p; close(); draw();
+    if(!DEMO) await flush();
+    if(!p.c&&!p.txt){ postMsg(p); return; } ok(i==null?"✅ Takroriy xabar qo'shildi":"💾 Saqlandi"); };
   const x=$("eX"); if(x) x.onclick=async()=>{ if(!await ask("🔁","Xabarni o'chirasizmi?","Takroriy xabar butunlay o'chiriladi va boshqa yuborilmaydi.","🗑 O'chirish")) return; POSTS.splice(i,1); ok("🗑 O'chirildi"); draw(); };
 }
 $("pNew").onclick=()=>editPost(null);
+function postMsg(p){ if(!p.id){ toast("⏳ Saqlanmoqda, qayta bosing"); return; } askBot("post",{pid:p.id},()=>{ p.c={type:"photo",text:"🎉 Yangi aksiya! Batafsil kanalimizda 👇",ents:[{type:"bold",offset:3,length:13}],btns:[[{t:"📢 Kanal",u:"https://t.me/kanal"}]]}; ok("✅ Xabar saqlandi"); draw(); }); }
 
 /* ══════ STATISTIKA ══════ */
 let stM="members";
@@ -971,10 +1121,11 @@ $("aR").oninput=()=>{ g().add.need=+$("aR").value; drawAdds(); }; $("aR").onchan
 $("aReset").onclick=async()=>{ if(!await ask("🔄","Hisobni nolga tushirasizmi?","Kim nechta odam qo'shgani o'chib ketadi va hisob 0 dan boshlanadi.","🔄 Ha, nolga tushirish")) return; if((await act("reset_adds")).ok){ if(g().top) g().top=[]; ok("🔄 Hisob yangidan boshlandi"); draw(); } };
 
 /* ══════ SALOMLASHUV ══════ */
-function drawWel(){ const x=g(); sw("wOn",x.wel.on); sw("svc",x.svc); if(document.activeElement!==$("rTxt")) $("rTxt").value=x.rules;
+function drawWel(){ const x=g(); sw("wOn",x.wel.on); sw("svc",x.svc); $("rBox").textContent=x.rules||"Qoidalar hali yozilmagan";
   $("wPv").innerHTML=`<span class="nm">🛡 ${esc(TPL.bot_name)}</span>${esc(TPL.txt_wel.replace(/\{ism\}/g,"Jasur").replace(/\{guruh\}/g,x.name).replace(/\{soni\}/g,N(x.mem)))}<em>hozir</em>`; }
 $("wOn").onclick=()=>{ g().wel.on=!g().wel.on; hap("success"); draw(); }; $("svc").onclick=()=>{ g().svc=!g().svc; hap("success"); draw(); };
-$("wTxt").oninput=()=>{ g().wel.txt=$("wTxt").value; drawWel(); }; $("rTxt").oninput=()=>{ g().rules=$("rTxt").value; };
+$("wTxt").oninput=()=>{ g().wel.txt=$("wTxt").value; drawWel(); };
+$("rEdit").onclick=()=>{ if(!DEMO) flush(); askBot("rules",{gid:g().id},()=>{ g().rules="1. Reklama mumkin emas 🚫\n2. Bir-biringizni hurmat qiling 🤝\n3. Faqat mavzu bo'yicha yozing 💬"; ok("📜 Qoidalar saqlandi"); draw(); }); };
 
 /* ── 💎 Premium emoji: Telegram custom emoji'larni Web App'da animatsiyasi bilan ko'rsatish ── */
 const PE={map:{},re:null,cache:{},MAX:60,lib:null};
@@ -1003,35 +1154,32 @@ let peT; new MutationObserver(()=>{ if(!PE.re) return; clearTimeout(peT); peT=se
 const AH={enabled:true,why:"",accs:[],max_acc:1,run:false,today:0,limit:100,every:30,sel:[],
   groups:[["Toshkent bozori 🛒",48210,0,0],["IT Uzbekistan",23400,0,30],["Kitobxonlar klubi",9120,0,0],["Samarqand e'lonlar",31800,0,0],["Talabalar | Chat",15600,1,0],["Ish bor Toshkent",62100,0,60],["Oilaviy guruh",34,0,0]]
     .map(([n,m,ro,slow],i)=>({id:-1000-i,n,m,ro:!!ro,slow,accs:[1]})),
-  msg:{src:"app",app_txt:"📚 **Kitob ixlosmandlari uchun yangi kanal!**\nHar kuni __bepul__ elektron kitoblar 👉 [Kitobai](https://t.me/Kitobai)",txt:""},
+  msg:{has:true,type:"photo",text:"📚 Kitob ixlosmandlari uchun yangi kanal!\nHar kuni bepul elektron kitoblar 👉 Kitobai",ents:[{type:"bold",offset:3,length:38},{type:"italic",offset:51,length:5},{type:"text_link",offset:78,length:7,url:"https://t.me/Kitobai"}],btns:[[{t:"📚 Kanalga o'tish",u:"https://t.me/Kitobai"}]],pe:2},
   stats:{days:[38,52,47,61,44,70,23],groups:[{n:"Toshkent bozori 🛒",ok:41,fail:0},{n:"IT Uzbekistan",ok:33,fail:4,err:"slow mode"},{n:"Samarqand e'lonlar",ok:29,fail:0},{n:"Talabalar | Chat",ok:0,fail:6,err:"yozish yopiq"}],
     recent:[{n:"Toshkent bozori 🛒",ok:true,ts:Date.now()-4e5},{n:"IT Uzbekistan",ok:false,err:"slow mode",ts:Date.now()-46e4},{n:"Samarqand e'lonlar",ok:true,ts:Date.now()-5e5}]},
   plan:{pro:false,until:0,refs:3}};
 AH.sel=AH.groups.filter((x,i)=>i<4&&!x.ro).map(x=>x.id);
 if(DEMO) AH.accs=[{id:1,name:"Sherzodbek",phone:"+99890 *** ** 67",status:"ok",today:23,warm:false}], AH.today=23;
 const EVA={10:"10 daq",30:"30 daq",60:"1 soat",180:"3 soat"}, LIM=[50,100,200];
-const REF_NEED=7, SIG=()=>`📤 @${BOT} orqali yuborildi`, isPro=()=>AH.plan.pro&&AH.plan.until>Date.now();
-const daysLeft=()=>Math.max(1,Math.ceil((AH.plan.until-Date.now())/864e5));
+const REF_NEED=7, SIG=()=>`📤 @${BOT} orqali yuborildi`, isPro=()=>ME.owner||(AH.plan.pro&&AH.plan.until>Date.now());
+const daysLeft=()=>ME.owner?"∞":Math.max(1,Math.ceil((AH.plan.until-Date.now())/864e5));
 const ahAlive=()=>AH.accs.filter(a=>a.status!=="dead");
 const ahSel=()=>AH.groups.filter(x=>AH.sel.includes(x.id)&&!x.ro);
-const ahText=()=>AH.msg.src==="saved"?(AH.msg.txt||""):(AH.msg.app_txt||"");
-const MEDIA={photo:"🖼 rasm",video:"🎬 video",document:"📎 fayl"};
-const md=t=>esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/__(.+?)__/g,"<i>$1</i>").replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|tg:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\[([^\]]+)\]\(emoji\/\d+\)/g,"$1");
-const planCard=()=>isPro()?`<div class="card plan pro"><div class="pt"><span class="badge pro">⭐ PRO</span><b>${daysLeft()} kun qoldi</b></div><p class="hint">Xabaringiz imzosiz yuboriladi, 3 tagacha akkaunt ulash mumkin.</p><button class="btn gh" id="ahPro" style="margin-top:12px">➕ Muddatni uzaytirish</button></div>`
+const ahHas=()=>!!AH.msg?.has;
+const planCard=()=>isPro()?`<div class="card plan pro"><div class="pt"><span class="badge pro">⭐ PRO</span><b>${ME.owner?"Cheksiz · bot egasi":daysLeft()+" kun qoldi"}</b></div><p class="hint">Xabaringiz imzosiz yuboriladi, 3 tagacha akkaunt ulash mumkin.</p>${ME.owner?"":`<button class="btn gh" id="ahPro" style="margin-top:12px">➕ Muddatni uzaytirish</button>`}</div>`
   :`<div class="card plan"><div class="pt"><span class="badge">FREE</span><b>Bepul tarif</b></div><p class="hint">1 ta akkaunt · xabar ostiga <b style="color:var(--ink)">«${SIG()}»</b> qo'shiladi.</p>
     <div class="prog"><i style="width:${Math.min(100,AH.plan.refs/REF_NEED*100)}%"></i></div><div class="pl"><span>👥 ${AH.plan.refs} / ${REF_NEED} do'st</span><span>7 kunlik PRO</span></div>
     <button class="btn" id="ahPro" style="margin-top:12px">⭐ PRO olish — bepul</button></div>`;
 let ahSnap="", ahT=null, gq="", gf="all";
 function applyAH(s){ Object.assign(AH,{enabled:s.enabled,why:s.why,accs:s.accs||[],max_acc:s.max_acc||1,run:s.run,today:s.today||0,every:s.every||30,limit:s.limit||100,
-  sel:s.sel||[],groups:s.groups||[],msg:s.msg||{},stats:s.stats||{days:[0,0,0,0,0,0,0],groups:[],recent:[]}}); if(!AH.msg.src) AH.msg.src="app"; ahSnap=ahJSON(); }
-const ahJSON=()=>JSON.stringify({every:AH.every,limit:AH.limit,sel:AH.sel,msg:{src:AH.msg.src,app_txt:AH.msg.app_txt||""}});
+  sel:s.sel||[],groups:s.groups||[],msg:s.msg||{has:false},stats:s.stats||{days:[0,0,0,0,0,0,0],groups:[],recent:[]}}); ahSnap=ahJSON(); }
+const ahJSON=()=>JSON.stringify({every:AH.every,limit:AH.limit,sel:AH.sel});
 function ahSave(){ if(DEMO) return; clearTimeout(ahT); ahT=setTimeout(async()=>{ const s=ahJSON(); if(s===ahSnap) return; ahSnap=s; const r=await API("ah/save",JSON.parse(s)); if(!r.ok){ ahSnap=""; toast("⚠️ Saqlanmadi"); } },600); }
 const accName=()=>ahAlive()[0]?.name||U.name;
-function bubble(){ const t=ahText(), m=AH.msg.src==="saved"?AH.msg.media:null;
-  return `<div class="pv" style="margin-top:12px"><div class="bub">${m?`<div class="mbadge">${MEDIA[m]||"📎 fayl"}</div>`:""}<span class="nm">${esc(accName())}</span>${md(t||"Xabar matni…")}${isPro()?"":`\n\n<span class="sig">${esc(SIG())}</span>`}<em>hozir</em></div></div>`; }
+function bubble(){ return cBubble(ahHas()?AH.msg:null,accName()+(ahHas()&&AH.msg.btns?.length?` · via @${BOT}`:""),isPro()?"":`\n\n<span class="sig">${esc(SIG())}</span>`); }
 
 function drawAH(){ ahSave();
-  const b=$("ahB"), sel=ahSel(), alive=ahAlive(), okA=alive.filter(a=>a.status==="ok"), hasMsg=!!(ahText().trim()||(AH.msg.src==="saved"&&AH.msg.media));
+  const b=$("ahB"), sel=ahSel(), alive=ahAlive(), okA=alive.filter(a=>a.status==="ok"), hasMsg=ahHas();
   if(!DEMO&&AH.enabled===false){ const t=`<div class="card hero"><div class="lg">🛠</div><h2>Tez orada!</h2><p>Avto xabar bo'limi hozir sozlanmoqda. Tez orada ishga tushadi.</p>${ME.owner?`<p class="hint" style="margin-top:-6px">👑 Egaga: Railway'da <b>API_ID</b> va <b>API_HASH</b> kiriting (${esc(AH.why||"")})</p>`:""}</div>`; ["ahB","ahMB","ahGB","ahAB"].forEach(k=>$(k).innerHTML=t); return; }
   /* ── Panel ── */
   const st=AH.stats||{days:[],groups:[],recent:[]}, lim=alive.reduce((a,x)=>a+(x.warm?Math.min(30,AH.limit):AH.limit),0)||AH.limit;
@@ -1046,22 +1194,20 @@ function drawAH(){ ahSave();
       ${st.recent?.length?`<h3 style="margin-top:16px">Oxirgi yuborishlar</h3><div style="margin-top:4px">${st.recent.slice(0,5).map(x=>`<div class="sg"><b>${x.ok?"✅":"⚠️"} ${esc(x.n)}</b><span class="${x.ok?"ok":"no"}">${x.ok?"yuborildi":esc(x.err||"xato")}</span><time>${ago(Math.max(0,Math.round((Date.now()-x.ts)/6e4)))}</time></div>`).join("")}</div>`:""}</div>
     <div class="sec">Sozlash</div>
     <div class="fx">
-      <button class="f" data-to="ahMsg"><div class="ic i2">✉️</div><span class="dot ${hasMsg?"":"off"}">${hasMsg?(AH.msg.src==="saved"?"📥 post":"✍️ matn"):"yo'q"}</span><div><b>Xabar</b><small>${hasMsg?"tayyor":"hali yozilmagan"}</small></div></button>
+      <button class="f" data-to="ahMsg"><div class="ic i2">✉️</div><span class="dot ${hasMsg?"":"off"}">${hasMsg?(KIND[AH.msg.type]||"📝"):"yo'q"}</span><div><b>Xabar</b><small>${hasMsg?"tayyor":"botga yuboring"}</small></div></button>
       <button class="f" data-to="ahGr"><div class="ic i5">👥</div><span class="dot ${alive.length?"":"off"}">${alive.length?sel.length+" ta":"—"}</span><div><b>Guruhlar</b><small>${alive.length?AH.groups.length+" tadan tanlangan":"akkaunt ulangach chiqadi"}</small></div></button>
       <button class="f w" data-to="ahAcc" style="margin-top:0"><div class="ic i1">👤</div><div class="x"><b>Akkauntlar va sozlamalar</b><small>${okA.length} ta faol · har ${EVA[AH.every]} · kunlik ${AH.limit} ta</small></div><span class="chev">›</span></button></div>`;
   const td=new Date().getDay(); bars(st.days.length?st.days:[0,0,0,0,0,0,0],[0,1,2,3,4,5,6].map(i=>WD[(((td-(6-i))%7+7)%7+6)%7]),"ahBars");
 
-  /* ── Xabar ── */
-  const saved=AH.msg.src==="saved";
-  $("ahMB").innerHTML=`<div class="seg" id="ahSrc" style="margin:0 0 12px"><button data-s="app" class="${saved?"":"on"}">✍️ Matn yozish</button><button data-s="saved" class="${saved?"on":""}">📥 Saqlangan post</button></div>
-    ${saved?`<div class="card"><h3>📥 Telegram'dagi tayyor post</h3><p class="hint" style="margin-top:4px">Rasm, video, fayl va premium emoji bilan yuborish uchun:</p>
-        <div class="steps" style="margin:12px 0"><div><i>1</i><span>Telegram'da postni tayyorlang</span></div><div><i>2</i><span>Uni o'zingizning <b>Saqlangan xabarlar</b>ingizga yuboring</span></div><div><i>3</i><span>Pastdagi tugmani bosing</span></div></div>
-        <button class="btn" id="ahFetch">📥 Saqlangan xabardan olish</button>
-        ${AH.msg.ts?`<p class="hint" style="margin-top:10px">✅ Olingan: ${new Date(AH.msg.ts*1000).toLocaleString("uz-UZ",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${AH.msg.media?" · "+MEDIA[AH.msg.media]:""}</p>`:`<p class="hint" style="margin-top:10px">Hali post olinmagan.</p>`}</div>`
-      :`<div class="card"><div class="tb"><button data-w="**" title="Qalin"><b>B</b></button><button data-w="__" title="Kursiv"><i>I</i></button><button data-l title="Havola">🔗 Havola</button></div>
-        <textarea class="in" id="ahT" maxlength="3500" placeholder="Reklama matni…" style="margin-top:10px;min-height:150px">${esc(AH.msg.app_txt||"")}</textarea>
-        <p class="hint" style="margin-top:8px">**qalin** · __kursiv__ · [matn](https://havola)</p></div>`}
+  /* ── Xabar: faqat botga yuborish orqali ── */
+  const m_=AH.msg||{};
+  $("ahMB").innerHTML=`<div class="sbot"><div class="sbi">📩</div><div class="x"><b>${hasMsg?"Xabar tayyor":"Xabarni botga yuboring"}</b><small>${hasMsg?`${KIND[m_.type]||"📝"}${m_.pe?` · 💎 ${m_.pe} premium emoji`:""} · 🔘 ${(m_.btns||[]).reduce((a,r)=>a+r.length,0)} tugma`:"Matn, rasm, video yoki fayl — bezaklari va premium emojilari bilan"}</small></div></div>
+    <button class="btn" id="ahAsk">${hasMsg?"🔄 Xabarni almashtirish":"📩 Botga yuborish"}</button>
+    ${hasMsg?`<button class="btn gh" id="ahAskB" style="margin-top:8px">🔘 Tugmalarni o'zgartirish</button>`:""}
+    <div class="steps" style="margin:14px 2px 0"><div><i>1</i><span>Tugmani bosing — bot sizga yozadi</span></div><div><i>2</i><span>Botga reklamangizni yuboring (rasm, 💎 premium emoji bilan)</span></div><div><i>3</i><span>Kerak bo'lsa, bot ichida tugma qo'shing</span></div></div>
     <div class="lbl">Guruhda shunday ko'rinadi</div><div id="ahPvB">${bubble()}</div>
+    ${m_.pe?`<p class="hint" style="margin:8px 4px 0">💎 Premium emoji guruhda faqat ulangan akkauntda Telegram Premium bo'lsa ko'rinadi.</p>`:""}
+    ${(m_.btns||[]).length?`<p class="hint" style="margin:8px 4px 0">🔘 Tugmali xabar akkauntingizdan «via @${esc(BOT)}» orqali ketadi.</p>`:""}
     <p class="hint" style="margin:8px 4px 0">💡 Bitta xabar barcha tanlangan guruhlarga yuboriladi.</p>`;
   /* ── Guruhlar ── */
   const ql=gq.trim().toLowerCase();
@@ -1089,17 +1235,12 @@ function drawAH(){ ahSave();
   document.querySelectorAll("[data-con]").forEach(x=>x.onclick=connectAH);
   document.querySelectorAll("#ahB [data-to]").forEach(x=>x.onclick=()=>go(x.dataset.to));
   const pr=$("ahPro"); if(pr) pr.onclick=proSheet;
-  const gb=$("ahGo"); if(gb) gb.onclick=async()=>{ if(!AH.run&&!sel.length){ hap("error"); toast("👥 Kamida bitta guruh tanlang"); return; } if(!AH.run&&!hasMsg){ hap("error"); toast("✍️ Avval xabarni yozing"); go("ahMsg"); return; }
+  const gb=$("ahGo"); if(gb) gb.onclick=async()=>{ if(!AH.run&&!sel.length){ hap("error"); toast("👥 Kamida bitta guruh tanlang"); return; } if(!AH.run&&!hasMsg){ hap("error"); toast("📩 Avval xabarni botga yuboring"); go("ahMsg"); return; }
     if(!DEMO){ clearTimeout(ahT); const s=ahJSON(); if(s!==ahSnap){ ahSnap=s; await API("ah/save",JSON.parse(s)); } const r=await API("ah/run",{on:!AH.run}); if(!r.ok){ hap("error"); toast("❌ "+(r.error||"Xato")); return; } applyAH(r.ah); }
     else { AH.run=!AH.run; if(AH.run) AH.today+=sel.length; }
     ok(AH.run?"▶️ Avto xabar ishga tushdi":"⏸ To'xtatildi"); drawAH(); };
-  $("ahSrc").onclick=e=>{ const t=e.target.closest("button"); if(!t) return; AH.msg.src=t.dataset.s; tick(); drawAH(); };
-  const ta=$("ahT"); if(ta){ ta.oninput=()=>{ AH.msg.app_txt=ta.value; $("ahPvB").innerHTML=bubble(); ahSave(); };
-    const wrap=(l,r)=>{ const a=ta.selectionStart,z=ta.selectionEnd,v=ta.value,sel_=v.slice(a,z)||"matn"; ta.value=v.slice(0,a)+l+sel_+r+v.slice(z); ta.focus(); ta.setSelectionRange(a+l.length,a+l.length+sel_.length); ta.oninput(); };
-    $("ahMB").querySelectorAll("[data-w]").forEach(x=>x.onclick=()=>wrap(x.dataset.w,x.dataset.w));
-    $("ahMB").querySelector("[data-l]").onclick=()=>{ const u=prompt("Havola (https://…)","https://t.me/"); if(u&&/^(https?|tg):\/\//.test(u)) wrap("[","]("+u+")"); }; }
-  const fb=$("ahFetch"); if(fb) fb.onclick=async()=>{ if(DEMO){ Object.assign(AH.msg,{src:"saved",txt:"🔥 **Yangi kolleksiya** — 50% chegirma!\nBatafsil: [do'kon](https://t.me/dokon)",media:"photo",ts:Date.now()/1000}); ok("📥 Post olindi"); drawAH(); return; }
-    if(!alive.length){ toast("📱 Avval akkaunt ulang"); return; } fb.disabled=true; fb.textContent="⏳ Olinmoqda…"; const r=await API("ah/saved",{}); if(!r.ok){ fb.disabled=false; fb.textContent="📥 Saqlangan xabardan olish"; hap("error"); toast("❌ "+(r.error||"Xato")); return; } applyAH(r.ah); ok("📥 Post olindi"); drawAH(); };
+  $("ahAsk").onclick=()=>askBot("ah",{},()=>{ AH.msg={has:true,type:"photo",text:"🔥 Yangi kolleksiya — 50% chegirma!\nBatafsil: do'kon",ents:[{type:"bold",offset:3,length:16},{type:"text_link",offset:46,length:6,url:"https://t.me/dokon"}],btns:[[{t:"🛍 Do'konga o'tish",u:"https://t.me/dokon"}]],pe:1}; ok("✅ Xabar saqlandi"); drawAH(); });
+  const ab=$("ahAskB"); if(ab) ab.onclick=()=>askBot("ahbtn",{},()=>{ AH.msg.btns=[[{t:"📞 Bog'lanish",u:"https://t.me/admin"},{t:"🛍 Do'kon",u:"https://t.me/dokon"}]]; ok("🔘 Tugmalar saqlandi"); drawAH(); });
   const q_=$("ahQ"); if(q_) q_.oninput=()=>{ gq=q_.value; const p=q_.selectionStart; drawAH(); const n=$("ahQ"); n.focus(); n.setSelectionRange(p,p); };
   const f_=$("ahF"); if(f_) f_.onclick=e=>{ const t=e.target.closest("button"); if(!t) return; gf=t.dataset.f; tick(); drawAH(); };
   document.querySelectorAll("#ahGB [data-g]").forEach(x=>x.onclick=()=>{ const id=+x.dataset.g, g_=AH.groups.find(y=>y.id===id); if(g_.ro){ toast("🔒 Bu guruhda yozish yopiq"); return; }
@@ -1159,9 +1300,9 @@ function drawPrem(){ const P=g().prem||{n:0,seen:0,list:[]};
   $("premL").innerHTML=P.list.map(x=>`<div class="lg">${av(x.n)}<div class="x"><b>${esc(x.n)} 💎</b><small>${x.u?"@"+esc(x.u):"username yo'q"}</small></div><time>${ago(x.m)}</time></div>`).join("")||`<p class="hint" style="padding:14px 0">Hali premium a'zo ko'rilmagan</p>`; }
 function draw(){ document.querySelectorAll(".gname").forEach(e=>e.textContent=g()?`${g().name} · ${N(g().mem)} a'zo`:""); document.querySelectorAll(".sec-back").forEach(b=>b.style.display=secIdx(b.closest("section").id).length>1?"":"none"); drawHome(); drawProtect(); drawForce(); drawJoin(); drawPosts(); drawStat(); drawAdds(); drawWel(); drawAct(); drawLog(); drawPrem(); }
 /* ══════ Bot bilan bog'lanish: yuklash va avto saqlash ══════ */
-const EDIT=x=>JSON.stringify({spam:x.spam,words:x.words,fake:x.fake,captcha:x.captcha,imp:x.imp,alert:x.alert,force:{on:x.force.on,test:x.force.test,list:x.force.list.map(l=>({t:l.t,id:l.id}))},
-  add:x.add,join:{auto:x.join.auto,mode:x.join.mode,delay:x.join.delay},wel:{on:x.wel.on},rules:x.rules,svc:x.svc});
-const PJ=()=>JSON.stringify(POSTS.map(p=>({id:p.id,txt:p.txt,btn:p.btn,every:p.every,time:p.time,groups:p.groups.map(k=>G[k]?.id).filter(Boolean),pin:p.pin,delPrev:p.delPrev,on:p.on})));
+const EDIT=x=>JSON.stringify({spam:x.spam,words:x.words,fake:x.fake,captcha:x.captcha,imp:x.imp,alert:x.alert,force:{on:x.force.on&&x.force.list.length>0,test:x.force.test,list:x.force.list.map(l=>({t:l.t,id:l.id,nm:l.nm||""}))},imp_names:x.imp_names||[],
+  add:x.add,join:{auto:x.join.auto,mode:x.join.mode,delay:x.join.delay},wel:{on:x.wel.on},svc:x.svc});
+const PJ=()=>JSON.stringify(POSTS.map(p=>({id:p.id,every:p.every,time:p.time,groups:p.groups.map(k=>G[k]?.id).filter(Boolean),pin:p.pin,delPrev:p.delPrev,on:p.on})));
 const snap={}; let psnap="", busy=false;
 async function flush(){ if(DEMO||busy) return; busy=true;
   try{ for(const x of G){ const s=EDIT(x); if(snap[x.id]===s) continue; snap[x.id]=s;
@@ -1180,7 +1321,8 @@ async function boot(){
   if(DEMO){ draw(); peSet(window.PE_MAP||{}); $("demo").textContent="Namuna rejimi — bot ulanganda haqiqiy guruhlaringiz ko'rinadi"; setTimeout(()=>{ $("splash").classList.add("off"); if(!obSeen()) obShow(); },2100); return; }
   const t0=Date.now(), r=await API("state",{});
   if(!r.ok){ $("splash").querySelector("p").textContent=r.error==="auth"?"Ilovani bot ichidan qayta oching":"Ulanib bo'lmadi — qayta oching"; return; }
-  BOT=r.bot||BOT; window.ME_STATUS=r.status||null; ME=r.me||ME; TPL={...TPL,...(r.tpl||{})}; NOTIF=r.notifs||[];
+  try{ if(!localStorage.getItem("qr_lang")&&r.me?.lang&&r.me.lang!==LANG){ localStorage.setItem("qr_lang",r.me.lang); location.reload(); return; } }catch(_){}
+  BOT=r.bot||BOT; CHANS=r.chans||[]; window.ME_STATUS=r.status||null; ME=r.me||ME; TPL={...TPL,...(r.tpl||{})}; NOTIF=r.notifs||[];
   AH.plan={pro:ME.pro_until>Date.now(),until:ME.pro_until,refs:ME.refs}; if(r.ah) applyAH(r.ah);
   if(r.volume===false&&ME.owner) $("home").insertAdjacentHTML("afterbegin",`<div class="vbar">⚠️<span><b>Volume ulanmagan!</b> Bot qayta ishga tushganda sozlamalar o'chadi. Railway → + Add → Volume → <code>/data</code></span></div>`);
   G.length=0; r.groups.forEach(x=>G.push(x));

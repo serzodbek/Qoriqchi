@@ -9,9 +9,11 @@ Domen: Settings → Networking → Generate Domain.  Volume: /data
 """
 
 import asyncio
+import secrets
 import hashlib
 import hmac
 import html
+import io
 import json
 import logging
 import os
@@ -32,9 +34,16 @@ from aiogram.enums import ChatMemberStatus, ChatType, ParseMode
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeChat, CallbackQuery,
                            ChatJoinRequest, ChatMemberUpdated, ChatPermissions, InlineKeyboardButton,
-                           InlineKeyboardMarkup, InputMediaVideo, MenuButtonWebApp, Message, WebAppInfo)
+                           InlineKeyboardMarkup, InputMediaVideo, MenuButtonWebApp, Message, WebAppInfo,
+                           BufferedInputFile, InlineQuery, InlineQueryResultArticle, InputTextMessageContent,
+                           InlineQueryResultCachedPhoto, InputMediaPhoto, InlineQueryResultCachedVideo, InlineQueryResultCachedMpeg4Gif,
+                           InlineQueryResultCachedAudio, InlineQueryResultCachedVoice, InlineQueryResultCachedDocument,
+                           MessageEntity)
 
+import clone as CL
+import chstats
 from premium import PremiumEmoji, PremiumMiddleware
+import i18n
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("yordamchi")
@@ -62,6 +71,37 @@ if _old.exists() and not (DATA_DIR / "emoji_bot.json").exists():
 PE_BOT = PremiumEmoji(DATA_DIR / "emoji_bot.json", DATA_DIR / "emoji_cache")
 PE_APP = PremiumEmoji(DATA_DIR / "emoji_app.json", DATA_DIR / "emoji_cache")
 bot.session.middleware(PremiumMiddleware(PE_BOT))
+TR = i18n.Translator(HERE / "i18n.tsv")
+_tg_lang = {}         # uid -> Telegram ilovasi tili (tanlamagan bo'lsa)
+
+
+def user_lang(uid):
+    r = q1("SELECT lang, lang_set FROM users WHERE user_id=?", uid)
+    if r and r["lang_set"] and r["lang"] in i18n.LANGS:
+        return r["lang"]
+    return _tg_lang.get(uid, "uz")
+
+
+def chat_lang(cid):
+    try:
+        cid = int(cid)
+    except (TypeError, ValueError):
+        return "uz"
+    return user_lang(cid) if cid > 0 else (cfg(cid).get("lang") or "uz")
+
+
+bot.session.middleware(i18n.I18nMiddleware(TR, lambda cid: chat_lang(cid)))
+
+
+@dp.update.outer_middleware()
+async def lang_ctx(handler, event, data):
+    """Har yangilanishda: Telegram tilini eslab qoladi va javoblar (popup) shu tilda chiqadi."""
+    u = data.get("event_from_user")
+    if u:
+        lc = (u.language_code or "")[:2]
+        _tg_lang[u.id] = "ru" if lc == "ru" else "en" if lc == "en" else "uz"
+        i18n.CUR.set(user_lang(u.id))
+    return await handler(event, data)
 BOT_USERNAME = ""
 BOT_ID = 0
 
@@ -91,10 +131,19 @@ CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id IN
 CREATE TABLE IF NOT EXISTS notifs(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, ts REAL, kind TEXT, text TEXT);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS videos(sec TEXT PRIMARY KEY, file_id TEXT);
+CREATE TABLE IF NOT EXISTS deletes(chat_id INTEGER, msg_id INTEGER, at REAL, PRIMARY KEY(chat_id, msg_id));
+CREATE TABLE IF NOT EXISTS st_share(id TEXT PRIMARY KEY, uid INTEGER, fid TEXT, cap TEXT, at REAL, cid INTEGER, data TEXT, theme TEXT);
+CREATE TABLE IF NOT EXISTS st_pref(uid INTEGER PRIMARY KEY, theme TEXT);
 CREATE INDEX IF NOT EXISTS logs_chat ON logs(chat_id, ts);
 CREATE INDEX IF NOT EXISTS notifs_chat ON notifs(chat_id, ts);
 """)
-for _t, _c in (("requests", "quiz INTEGER"), ("requests", "qstate TEXT"), ("groups", "type TEXT DEFAULT 'group'"), ("groups", "username TEXT"), ("members", "username TEXT"),
+for _c in ("cid INTEGER", "data TEXT", "theme TEXT"):      # eski st_share jadvali uchun
+    try:
+        db.execute(f"ALTER TABLE st_share ADD COLUMN {_c}")
+    except Exception:
+        pass
+
+for _t, _c in (("users", "lang_set INTEGER DEFAULT 0"), ("requests", "quiz INTEGER"), ("requests", "qstate TEXT"), ("groups", "type TEXT DEFAULT 'group'"), ("groups", "username TEXT"), ("members", "username TEXT"),
                ("members", "premium INTEGER DEFAULT 0"), ("members", "msgs INTEGER DEFAULT 0"),
                ("members", "warns INTEGER DEFAULT 0")):
     try:
@@ -156,6 +205,10 @@ def sget(k):
 
 def sset(k, v):
     ex("INSERT OR REPLACE INTO settings(k, v) VALUES(?,?)", k, json.dumps(v, ensure_ascii=False))
+    try:
+        TR.set_extra([sget(x) for x in DEFAULTS if x.startswith(("txt_", "guides_text"))] + list(sget("features") or []))
+    except NameError:
+        pass
 
 
 # ═══════════════════════ Guruh sozlamalari ═══════════════════════
@@ -478,20 +531,6 @@ def bad_word(text, words):
     return next((w for w in words if norm(w) and norm(w) in n), None)
 
 
-async def impersonates(chat_id, u):
-    """Oddiy a'zo ismi yoki username'i admin'nikiga deyarli bir xil bo'lsa — firibgar."""
-    if not cfg(chat_id).get("imp", True):
-        return None
-    me_n, me_u = norm(uname(u)).replace("rn", "m"), norm(u.username or "")
-    for a in await admin_list(chat_id):
-        if a.id == u.id or a.is_bot:
-            continue
-        an, au = norm(uname(a)).replace("rn", "m"), norm(a.username or "")
-        if (len(an) >= 4 and me_n == an) or (len(au) >= 4 and me_u == au):
-            return a
-    return None
-
-
 LINK_RE = re.compile(r"(https?://|www\.|t\.me/|telegram\.me/|\b[a-z0-9-]+\.(com|ru|uz|net|org|me|io)\b)", re.I)
 _flood = defaultdict(lambda: deque(maxlen=6))
 _sub_ok = {}
@@ -526,7 +565,7 @@ async def bot_admin_in(ch):
     if c and time.time() - c[0] < 600:
         return c[1]
     try:
-        m = await bot.get_chat_member(ch, BOT_ID)
+        m = await bot.get_chat_member(int(ch) if str(ch).lstrip("-").isdigit() else ch, BOT_ID)
         ok = m.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR)
     except Exception:
         ok = False
@@ -537,7 +576,7 @@ async def bot_admin_in(ch):
 async def is_sub(ch, uid):
     """True/False — obuna holati; None — tekshirib bo'lmadi (bot kanalda admin emas)."""
     try:
-        m = await bot.get_chat_member(ch, uid)
+        m = await bot.get_chat_member(int(ch) if str(ch).lstrip("-").isdigit() else ch, uid)
     except Exception as e:
         log.warning("obuna tekshirib bo'lmadi %s: %s", ch, e)
         return None
@@ -566,8 +605,9 @@ async def missing_subs(chat_id, uid, fresh=False):
 
 
 def sub_kb(chat_id, uid, lst):
-    rows = [[InlineKeyboardButton(text=f"{'📢' if c.get('t') != 'guruh' else '👥'} {c['id']}",
-                                  url=f"https://t.me/{c['id'].lstrip('@')}")] for c in lst]
+    rows = [[InlineKeyboardButton(text=f"{'📢' if c.get('t') != 'guruh' else '👥'} {c.get('nm') or c['id']}",
+                                  url=c.get("link") or f"https://t.me/{c['id'].lstrip('@')}")]
+            for c in lst if c.get("link") or c["id"].startswith("@")]
     rows.append([InlineKeyboardButton(text="✅ Tekshirish", callback_data=f"chk:{chat_id}:{uid}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -618,6 +658,8 @@ def touch_user(u, ref_by=None):
 
 
 def is_pro(uid):
+    if uid == OWNER_ID:          # bot egasi — doim PRO
+        return True
     r = q1("SELECT pro_until FROM users WHERE user_id=?", uid)
     return bool(r and r["pro_until"] > time.time())
 
@@ -654,6 +696,9 @@ async def on_bot_status(ev: ChatMemberUpdated):
     register_group(ev.chat)
     _admins.pop(ev.chat.id, None)
     if ev.chat.type == ChatType.CHANNEL:
+        uid = ev.from_user.id if ev.from_user else 0
+        if st == ChatMemberStatus.ADMINISTRATOR and time.time() - _st_wait.pop(uid, 0) < 1800:
+            bg(run_stats(uid, ev.chat.id))          # /stats dan keyin kanalga qo'shildi — darhol hisobot
         return
     if st == ChatMemberStatus.ADMINISTRATOR:
         await bot.send_message(ev.chat.id, f"🛡 <b>{html.escape(sget('bot_name'))} ishga tushdi!</b>\n\nSozlamalar "
@@ -700,17 +745,8 @@ async def on_member(ev: ChatMemberUpdated):
                                         "mumkin. Kapchani yoqishni tavsiya qilamiz."))
         if u.is_bot or (added and await is_admin(chat.id, adder.id)):
             return
-        # 🕵️ admin nomini o'g'irlash
-        a = await impersonates(chat.id, u)
-        if a:
-            try:
-                await bot.ban_chat_member(chat.id, u.id)
-                log_add(chat.id, "ban", u, note=f"admin {uname(a)} nomidan")
-                bg(notify(chat.id, "imp", f"🕵️ {html.escape(uname(u))} admin <b>{html.escape(uname(a))}</b> nomini "
-                                          "o'g'irlagani uchun chiqarildi."))
-            except Exception:
-                pass
-            return
+        # 🕵️ klon (admin/guruh/kanal nomini o'g'irlash) — faqat ogohlantirish
+        bg(clone_check(chat, u))
         # 🧟 soxta akkaunt
         bad, _, _ = await check_user(chat.id, u)
         if bad and not ev.via_join_request:
@@ -832,7 +868,7 @@ async def check_sub_btn(cb: CallbackQuery):
         return await cb.answer("Bu tugma siz uchun emas 🙂", show_alert=True)
     miss = await missing_subs(chat_id, uid, fresh=True)
     if miss:
-        return await cb.answer("❌ Hali obuna bo'lmagansiz: " + ", ".join(c["id"] for c in miss), show_alert=True)
+        return await cb.answer("❌ Hali obuna bo'lmagansiz: " + ", ".join(c.get("nm") or c["id"] for c in miss), show_alert=True)
     for ch in cfg(chat_id)["force"]["list"]:
         cnt_add(chat_id, "sub", 1, ch["id"])
     stat_add(chat_id, "sub")
@@ -844,7 +880,226 @@ async def check_sub_btn(cb: CallbackQuery):
         pass
 
 
+# ═══════════════════════ 🕵️ Klon himoyasi ═══════════════════════
+_media = {}           # (kalit) -> (vaqt, bytes|None)
+_clone_seen = {}      # (chat, uid) -> (imzo, vaqt)
+_chat_info = {}       # chat_id -> (vaqt, Chat)
+
+
+def save_cfg(chat_id, c):
+    ex("UPDATE groups SET cfg=? WHERE chat_id=?", json.dumps(c, ensure_ascii=False), chat_id)
+    _cfg_cache[chat_id] = c
+
+
+async def chat_info(chat_id):
+    c = _chat_info.get(chat_id)
+    if c and time.time() - c[0] < 3600:
+        return c[1]
+    try:
+        ch = await bot.get_chat(chat_id)
+    except Exception:
+        ch = c[1] if c else None
+    _chat_info[chat_id] = (time.time(), ch)
+    return ch
+
+
+async def _download(file_id):
+    buf = io.BytesIO()
+    await bot.download(file_id, destination=buf)
+    return buf.getvalue()
+
+
+async def user_photo(uid, big=False):
+    key = ("u", uid, big)
+    c = _media.get(key)
+    if c and time.time() - c[0] < 3600:
+        return c[1]
+    raw = None
+    try:
+        ph = await bot.get_user_profile_photos(uid, limit=1)
+        if ph.total_count and ph.photos:
+            sizes = ph.photos[0]
+            raw = await _download((sizes[-1] if big else sizes[0]).file_id)
+    except Exception:
+        pass
+    _media[key] = (time.time(), raw)
+    if len(_media) > 3000:
+        _media.clear()
+    return raw
+
+
+async def chat_photo(chat_id, big=False):
+    key = ("c", chat_id, big)
+    c = _media.get(key)
+    if c and time.time() - c[0] < 3600:
+        return c[1]
+    raw = None
+    ch = await chat_info(chat_id)
+    try:
+        if ch and ch.photo:
+            raw = await _download(ch.photo.big_file_id if big else ch.photo.small_file_id)
+    except Exception:
+        pass
+    _media[key] = (time.time(), raw)
+    return raw
+
+
+async def clone_targets(chat):
+    """Himoya qilinadiganlar: adminlar, guruh, bog'langan kanal, ega qo'shgan nomlar."""
+    out = [{"k": "admin", "id": a.id, "name": uname(a), "user": a.username}
+           for a in await admin_list(chat.id) if not a.is_bot and a.id not in (1087968824, 777000)]
+    out.append({"k": "group", "id": chat.id, "name": chat.title or "", "user": chat.username})
+    lid = await linked_channel(chat.id)
+    if lid:
+        ch = await chat_info(lid)
+        if ch:
+            out.append({"k": "channel", "id": ch.id, "name": ch.title or "", "user": ch.username})
+    for n in cfg(chat.id).get("imp_names", []) or []:
+        if str(n).strip():
+            out.append({"k": "name", "id": 0, "name": str(n).strip(), "user": None})
+    return out
+
+
+def _clen(t):
+    return max(len(CL.vis(t)), len(CL.tr(t)))
+
+
+async def clone_match(chat, u):
+    """Eng o'xshash himoyalangan nom. (target, natija) yoki (None, None)."""
+    me_name, me_user = uname(u), CL.uname_core(u.username) or (u.username or "")
+    my_hash = None
+    best, best_score = None, 0.0
+    for t in await clone_targets(chat):
+        if t["k"] == "admin" and t["id"] == u.id:
+            continue
+        r = {"name": CL.sim(me_name, t["name"]),
+             "user": max(CL.sim(u.username, t["user"]), CL.sim(me_user, CL.uname_core(t["user"])))
+             if u.username and t["user"] else None,
+             "photo": None}
+        cross = max(CL.sim(me_name, CL.uname_core(t["user"])) if t["user"] else 0,
+                    CL.sim(me_user, t["name"]) if me_user else 0)
+        nlen = _clen(t["name"])
+        score = 0.0
+        if r["name"] >= 0.995 and nlen >= 4:
+            score = 1.0
+        elif r["name"] >= 0.85 and nlen >= 5:
+            score = r["name"]
+        if (r["user"] or 0) >= 0.85:
+            score = max(score, r["user"])
+        if cross >= 0.9:
+            score = max(score, cross)
+        if t["k"] in ("admin", "group", "channel"):
+            if my_hash is None:
+                my_hash = CL.dhash(await user_photo(u.id) or b"") or -1
+            if my_hash != -1:
+                other = await (user_photo(t["id"]) if t["k"] == "admin" else chat_photo(t["id"]))
+                oh = CL.dhash(other) if other else None
+                if oh is not None:
+                    r["photo"] = CL.hdist(my_hash, oh)
+                    if r["photo"] <= 6 and t["k"] == "admin":
+                        score = max(score, 0.95)
+                    elif r["photo"] <= 6 and r["name"] >= 0.6:
+                        score = max(score, 0.9)
+        if score > best_score:
+            best, best_score, best_r = t, score, r
+    return (best, best_r) if best and best_score >= 0.85 else (None, None)
+
+
+def _tree(rows):
+    return "\n".join(("└ " if i == len(rows) - 1 else "├ ") + x for i, x in enumerate(rows))
+
+
+def clone_caption(u, t, r):
+    who_ = {"admin": "👮 Admin", "group": "👥 Guruh", "channel": "📢 Kanal", "name": "🏷 Himoyalangan nom"}[t["k"]]
+    me = [f"Ism: {html.escape(uname(u))}", f"Username: {'@' + html.escape(u.username) if u.username else 'yo‘q'}",
+          f"ID: <code>{u.id}</code>"]
+    them = [f"{'Nomi' if t['k'] in ('group', 'channel', 'name') else 'Ism'}: {html.escape(t['name'])}"]
+    if t["k"] != "name":
+        them += [f"Username: {'@' + html.escape(t['user']) if t['user'] else 'yo‘q'}", f"ID: <code>{t['id']}</code>"]
+    cmp_ = [f"{'Nom' if t['k'] != 'admin' else 'Ism'}: {CL.label(r['name'])}"]
+    if t["k"] != "name":
+        cmp_.append(f"Username: {CL.label(r['user']) if r['user'] is not None else 'solishtirib bo‘lmadi'}")
+        cmp_.append(f"Rasm: {CL.label(r['photo'], 'photo') if r['photo'] is not None else 'solishtirib bo‘lmadi'}")
+    return ("🛡 <b>Klon bo'lishi mumkin!</b>\n\n"
+            f"👤 <b>Shubhali</b>\n{_tree(me)}\n\n<b>{who_}</b>\n{_tree(them)}\n\n🔎 <b>Taqqoslash</b>\n{_tree(cmp_)}\n\n"
+            f"⚠️ Ehtiyot bo'ling, bu {'admin' if t['k'] == 'admin' else 'asl'} bo'lmasligi mumkin!\n"
+            f"<i>🛡 <a href=\"https://t.me/{BOT_USERNAME}\">{html.escape(sget('bot_name'))}</a> himoyasi</i>")
+
+
+async def clone_check(chat, u):
+    """A'zo kirganda va xabar yozganda chaqiriladi. Shubhali bo'lsa — rasmli ogohlantirish (mute qilinmaydi)."""
+    try:
+        if u.is_bot or not cfg(chat.id).get("imp", True) or u.id in (cfg(chat.id).get("imp_ok") or []):
+            return
+        sig = (uname(u), u.username or "")
+        seen = _clone_seen.get((chat.id, u.id))
+        if seen and seen[0] == sig and time.time() - seen[1] < 12 * 3600:
+            return
+        _clone_seen[(chat.id, u.id)] = (sig, time.time())
+        t, r = await clone_match(chat, u)
+        if not t:
+            return
+        pic = CL.collage(await user_photo(u.id, True),
+                         await (user_photo(t["id"], True) if t["k"] == "admin" else
+                                chat_photo(t["id"], True) if t["k"] in ("group", "channel") else asyncio.sleep(0)))
+        kb = InlineKeyboardMarkup(inline_keyboard=[[btn("⛔ Ban", "danger", callback_data=f"imp:ban:{u.id}"),
+                                                    btn("✅ Klon emas", "success", callback_data=f"imp:ok:{u.id}")]])
+        cap = clone_caption(u, t, r)
+        if pic:
+            m = await bot.send_photo(chat.id, BufferedInputFile(pic, "klon.png"), caption=cap, reply_markup=kb)
+        else:
+            m = await bot.send_message(chat.id, cap, reply_markup=kb, disable_web_page_preview=True)
+        del_later(chat.id, m.message_id, PUN_TTL)
+        log_add(chat.id, "clone", u, note=f"{t['k']}: {t['name']}")
+        cnt_add(chat.id, "clones")
+        bg(notify(chat.id, "imp", f"🕵️ Klon bo'lishi mumkin: {html.escape(uname(u))} → "
+                                  f"<b>{html.escape(t['name'])}</b>", dm=False))
+    except Exception as e:
+        log.warning("clone_check: %s", e)
+
+
+@dp.callback_query(F.data.startswith("imp:"))
+async def clone_button(cb: CallbackQuery):
+    _, act, uid = cb.data.split(":")
+    uid, chat_id = int(uid), cb.message.chat.id
+    if not await is_admin(chat_id, cb.from_user.id):
+        return await cb.answer("⛔ Bu tugma faqat adminlar uchun.", show_alert=True)
+    if not await has_right(chat_id, cb.from_user.id, "can_restrict_members"):
+        return await cb.answer(f"⛔ Sizda «{RIGHT_NAME['can_restrict_members']}» huquqi yo'q.", show_alert=True)
+    name = _name_of(chat_id, uid)
+    if act == "ban":
+        try:
+            await bot.ban_chat_member(chat_id, uid)
+        except Exception:
+            return await cb.answer("❗ Botda a'zolarni chiqarish huquqi yo'q.", show_alert=True)
+        log_add(chat_id, "ban", uid=uid, name=name, note="klon")
+        txt = f"⛔ <b>Klon chiqarildi</b>\n👤 {tlink(uid, name)} · <code>{uid}</code>\n👮 Admin: {who(cb.from_user)}"
+        try:
+            if cb.message.photo:
+                await cb.message.edit_caption(caption=txt, reply_markup=None)
+            else:
+                await cb.message.edit_text(txt, reply_markup=None)
+        except Exception:
+            pass
+        return await cb.answer("⛔ Chiqarildi")
+    c = cfg(chat_id)
+    ok = list(c.get("imp_ok") or [])
+    if uid not in ok:
+        ok.append(uid)
+    c["imp_ok"] = ok[-500:]
+    save_cfg(chat_id, c)
+    try:
+        await cb.message.delete()
+    except Exception:
+        pass
+    await cb.answer("✅ Klon emas — endi tekshirilmaydi")
+
+
 # ═══════════════════════ Admin buyruqlari ═══════════════════════
+PUN_TTL = 86400        # jazo xabarlari guruhda 1 kun turadi
+INFO_TTL = 1800        # /id, /top, /me javoblari 30 daqiqa
+
+
 def parse_dur(s, default=3600):
     m = re.fullmatch(r"(\d+)\s*([mhd]|daq|soat|kun)?", (s or "").strip().lower())
     if not m:
@@ -861,12 +1116,21 @@ def dur_txt(sec):
     return f"{max(1, sec // 60)} daqiqa"
 
 
-async def reply_tmp(msg, text, sec=60):
+def del_later(chat_id, mid, sec):
+    """Xabarni keyinroq o'chiradi. Uzoq muddatlilar bazaga yoziladi — qayta ishga tushsa ham o'chadi."""
+    if sec <= 300:
+        bg(later_delete(chat_id, mid, sec))
+    else:
+        ex("INSERT OR REPLACE INTO deletes(chat_id, msg_id, at) VALUES(?,?,?)", chat_id, mid, time.time() + sec)
+
+
+async def reply_tmp(msg, text, sec=60, **kw):
     try:
-        m = await msg.reply(text)
-        bg(later_delete(m.chat.id, m.message_id, sec))
+        m = await msg.reply(text, **kw)
+        del_later(m.chat.id, m.message_id, sec)
+        return m
     except Exception:
-        pass
+        return None
 
 
 async def admin_target(msg: Message, right="can_restrict_members"):
@@ -885,6 +1149,90 @@ async def admin_target(msg: Message, right="can_restrict_members"):
     return r.from_user
 
 
+def who(u):
+    """Admin nomi (anonim admin bo'lsa — 'Anonim admin')."""
+    if not u or u.id == 1087968824:
+        return "Anonim admin"
+    return mention(u)
+
+
+def tlink(uid, name):
+    return f'<a href="tg://user?id={uid}">{html.escape(name or "Foydalanuvchi")}</a>'
+
+
+def warn_bar(w):
+    w = max(0, min(3, w))
+    return "🟥" * w + "⬜" * (3 - w)
+
+
+def get_warns(chat_id, uid):
+    m = q1("SELECT warns FROM members WHERE chat_id=? AND user_id=?", chat_id, uid)
+    return m["warns"] if m else 0
+
+
+def set_warns(chat_id, uid, name, w):
+    ex("INSERT INTO members(chat_id, user_id, name, warns, seen) VALUES(?,?,?,?,?) "
+       "ON CONFLICT(chat_id, user_id) DO UPDATE SET warns=excluded.warns", chat_id, uid, name, max(0, w), time.time())
+
+
+def mod_kb(text, data):
+    return InlineKeyboardMarkup(inline_keyboard=[[btn(text, callback_data=data)]])
+
+
+# ── xabar shablonlari (tugma bosilganda shu xabar o'zgaradi)
+def t_warn(uid, name, w, adm, why=""):
+    return (f"⚠️ <b>Ogohlantirish</b>\n👤 {tlink(uid, name)}  {warn_bar(w)} <b>{w}/3</b>"
+            + (f"\n📝 Sabab: {html.escape(why)}" if why else "") + f"\n👮 Admin: {adm}")
+
+
+def t_unwarn(uid, name, w, adm):
+    return f"➖ <b>Ogohlantirish olib tashlandi</b>\n👤 {tlink(uid, name)}  {warn_bar(w)} <b>{w}/3</b>\n👮 Admin: {adm}"
+
+
+def t_mute(uid, name, sec, adm, why=""):
+    until = datetime.fromtimestamp(time.time() + sec, TZ)
+    return (f"🔇 <b>{tlink(uid, name)} mute qilindi</b> — {dur_txt(sec)}\n⏰ {until:%H:%M}"
+            f"{'' if sec < 86400 else f' ({until:%d.%m})'} gacha"
+            + (f"\n📝 Sabab: {html.escape(why)}" if why else "") + f"\n👮 Admin: {adm}")
+
+
+def t_unmute(uid, name, adm):
+    return f"🔊 <b>{tlink(uid, name)} unmute qilindi</b>\nEndi yoza oladi.\n👮 Admin: {adm}"
+
+
+def t_ban(uid, name, adm):
+    return f"⛔ <b>{tlink(uid, name)} guruhdan chiqarildi</b>\n👮 Admin: {adm}"
+
+
+def t_unban(uid, name, adm):
+    return f"✅ <b>{tlink(uid, name)} unban qilindi</b>\nEndi guruhga qayta kira oladi.\n👮 Admin: {adm}"
+
+
+def t_lock(sec, adm):
+    return ("🔒 <b>Guruh yopildi</b>\nHozir faqat adminlar yoza oladi."
+            + (f"\n⏱ {dur_txt(sec)}dan keyin o'zi ochiladi." if sec else "") + f"\n👮 Admin: {adm}")
+
+
+def t_unlock(adm):
+    return f"🔓 <b>Guruh ochildi</b>\nHamma yoza oladi.\n👮 Admin: {adm}"
+
+
+async def mod_send(msg: Message, text, kb=None):
+    """Jazo xabari: admin buyrug'i o'chadi, bot xabari 1 kun turadi."""
+    await delete(msg, spam=False)
+    try:
+        m = await bot.send_message(msg.chat.id, text, reply_markup=kb)
+        del_later(m.chat.id, m.message_id, PUN_TTL)
+    except Exception as e:
+        log.warning("mod_send: %s", e)
+
+
+async def do_warn(chat_id, uid, name, delta):
+    w = get_warns(chat_id, uid) + delta
+    set_warns(chat_id, uid, name, w)
+    return max(0, w)
+
+
 @dp.message(GROUPS, Command("ban"))
 async def cmd_ban(msg: Message):
     t = await admin_target(msg)
@@ -894,10 +1242,11 @@ async def cmd_ban(msg: Message):
         if hasattr(t, "first_name"):
             await bot.ban_chat_member(msg.chat.id, t.id)
             log_add(msg.chat.id, "ban", t, note=f"admin: {uname(msg.from_user)}")
-            await reply_tmp(msg, f"⛔ {mention(t)} guruhdan chiqarildi.")
+            await mod_send(msg, t_ban(t.id, uname(t), who(msg.from_user)), mod_kb("↩️ Bekor qilish", f"md:unban:{t.id}"))
         else:
             await bot.ban_chat_sender_chat(msg.chat.id, t.id)
-            await reply_tmp(msg, f"⛔ {html.escape(t.title or '')} kanali bloklandi.")
+            await mod_send(msg, f"⛔ <b>{html.escape(t.title or '')}</b> kanali bloklandi\n👮 Admin: {who(msg.from_user)}",
+                           mod_kb("↩️ Bekor qilish", f"md:unbanch:{t.id}"))
     except Exception:
         await reply_tmp(msg, "❗ Botda a'zolarni chiqarish huquqi yo'q.")
 
@@ -906,14 +1255,17 @@ async def cmd_ban(msg: Message):
 async def cmd_unban(msg: Message, command: CommandObject):
     if not await check_right(msg, "can_restrict_members"):
         return
-    uid = msg.reply_to_message.from_user.id if msg.reply_to_message and msg.reply_to_message.from_user else None
+    r = msg.reply_to_message
+    u = r.from_user if r and r.from_user else None
+    uid = u.id if u else None
     if not uid and command.args and command.args.strip().lstrip("-").isdigit():
         uid = int(command.args.strip())
     if not uid:
         return await reply_tmp(msg, "↩️ Xabarga javob qiling yoki ID yozing: <code>/unban 123456</code>")
     try:
         await bot.unban_chat_member(msg.chat.id, uid, only_if_banned=True)
-        await reply_tmp(msg, "✅ Blokdan chiqarildi — endi guruhga qayta kira oladi.")
+        name = uname(u) if u else (q1("SELECT name FROM members WHERE chat_id=? AND user_id=?", msg.chat.id, uid) or {"name": str(uid)})["name"]
+        await mod_send(msg, t_unban(uid, name, who(msg.from_user)))
     except Exception:
         await reply_tmp(msg, "❗ Bajarib bo'lmadi.")
 
@@ -923,10 +1275,12 @@ async def cmd_mute(msg: Message, command: CommandObject):
     t = await admin_target(msg)
     if not t or not hasattr(t, "first_name"):
         return
-    sec = parse_dur(command.args, 3600)
+    args = (command.args or "").split(maxsplit=1)
+    sec = parse_dur(args[0], 3600) if args else 3600
+    why = args[1] if len(args) > 1 else ("" if args and re.fullmatch(r"\d+\s*\w*", args[0]) else (command.args or ""))
     if await mute(msg.chat.id, t.id, sec):
         log_add(msg.chat.id, "mute", t, note=dur_txt(sec))
-        await reply_tmp(msg, f"🔇 {mention(t)} {dur_txt(sec)} yoza olmaydi.")
+        await mod_send(msg, t_mute(t.id, uname(t), sec, who(msg.from_user), why), mod_kb("🔊 Unmute", f"md:unmute:{t.id}"))
     else:
         await reply_tmp(msg, "❗ Botda a'zolarni cheklash huquqi yo'q.")
 
@@ -934,8 +1288,24 @@ async def cmd_mute(msg: Message, command: CommandObject):
 @dp.message(GROUPS, Command("unmute"))
 async def cmd_unmute(msg: Message):
     t = await admin_target(msg)
-    if t and hasattr(t, "first_name") and await unmute(msg.chat.id, t.id):
-        await reply_tmp(msg, f"🔊 {mention(t)} endi yoza oladi.")
+    if t and hasattr(t, "first_name"):
+        if await unmute(msg.chat.id, t.id):
+            await mod_send(msg, t_unmute(t.id, uname(t), who(msg.from_user)))
+        else:
+            await reply_tmp(msg, "❗ Botda a'zolarni cheklash huquqi yo'q.")
+
+
+async def warn_apply(chat_id, uid, name, adm_html, why=""):
+    """Ogohlantirish beradi. 3 ta bo'lsa — 1 kunga mute. (matn, tugma) qaytaradi."""
+    w = await do_warn(chat_id, uid, name, +1)
+    log_add(chat_id, "warn", uid=uid, name=name, note=f"{w}/3")
+    if w >= 3:
+        set_warns(chat_id, uid, name, 0)
+        await mute(chat_id, uid, 86400)
+        log_add(chat_id, "mute", uid=uid, name=name, note="3 ta ogohlantirish")
+        txt = t_mute(uid, name, 86400, adm_html, "3/3 ogohlantirish")
+        return txt, mod_kb("🔊 Unmute", f"md:unmute:{uid}")
+    return t_warn(uid, name, w, adm_html, why), mod_kb("➖ Unwarn", f"md:unwarn:{uid}")
 
 
 @dp.message(GROUPS, Command("warn"))
@@ -943,18 +1313,78 @@ async def cmd_warn(msg: Message, command: CommandObject):
     t = await admin_target(msg)
     if not t or not hasattr(t, "first_name"):
         return
-    ex("INSERT INTO members(chat_id, user_id, name, warns, seen) VALUES(?,?,?,1,?) "
-       "ON CONFLICT(chat_id, user_id) DO UPDATE SET warns=warns+1", msg.chat.id, t.id, uname(t), time.time())
-    w = q1("SELECT warns FROM members WHERE chat_id=? AND user_id=?", msg.chat.id, t.id)["warns"]
-    why = f"\nSabab: {html.escape(command.args)}" if command.args else ""
-    log_add(msg.chat.id, "warn", t, note=f"{w}/3")
-    if w >= 3:
-        ex("UPDATE members SET warns=0 WHERE chat_id=? AND user_id=?", msg.chat.id, t.id)
-        await mute(msg.chat.id, t.id, 86400)
-        log_add(msg.chat.id, "mute", t, note="3 ta ogohlantirish")
-        await reply_tmp(msg, f"🔇 {mention(t)} 3 ta ogohlantirish oldi — 1 kun yoza olmaydi.{why}", 120)
-    else:
-        await reply_tmp(msg, f"⚠️ {mention(t)} ogohlantirildi ({w}/3).{why}", 120)
+    txt, kb = await warn_apply(msg.chat.id, t.id, uname(t), who(msg.from_user), command.args or "")
+    await mod_send(msg, txt, kb)
+
+
+@dp.message(GROUPS, Command("unwarn"))
+async def cmd_unwarn(msg: Message):
+    t = await admin_target(msg)
+    if not t or not hasattr(t, "first_name"):
+        return
+    if get_warns(msg.chat.id, t.id) <= 0:
+        return await reply_tmp(msg, f"👍 {mention(t)} da ogohlantirish yo'q.", 20)
+    w = await do_warn(msg.chat.id, t.id, uname(t), -1)
+    log_add(msg.chat.id, "unwarn", t, note=f"{w}/3")
+    await mod_send(msg, t_unwarn(t.id, uname(t), w, who(msg.from_user)), mod_kb("➕ 1 warn", f"md:warn:{t.id}"))
+
+
+# ── inline tugmalar: faqat kerakli huquqi bor adminlar bosa oladi
+MD_RIGHT = {"unwarn": "can_restrict_members", "warn": "can_restrict_members", "unmute": "can_restrict_members",
+            "unban": "can_restrict_members", "unbanch": "can_restrict_members", "unlock": "can_change_info"}
+
+
+def _name_of(chat_id, uid):
+    r = q1("SELECT name FROM members WHERE chat_id=? AND user_id=?", chat_id, uid)
+    return r["name"] if r and r["name"] else "Foydalanuvchi"
+
+
+@dp.callback_query(F.data.startswith("md:"))
+async def mod_button(cb: CallbackQuery):
+    parts = cb.data.split(":")
+    act, arg = parts[1], int(parts[2]) if len(parts) > 2 and parts[2].lstrip("-").isdigit() else 0
+    chat_id = cb.message.chat.id
+    right = MD_RIGHT.get(act)
+    if not await is_admin(chat_id, cb.from_user.id):
+        return await cb.answer("⛔ Bu tugma faqat adminlar uchun.", show_alert=True)
+    if right and not await has_right(chat_id, cb.from_user.id, right):
+        return await cb.answer(f"⛔ Sizda «{RIGHT_NAME[right]}» huquqi yo'q.", show_alert=True)
+    adm = who(cb.from_user)
+    name = _name_of(chat_id, arg)
+    txt, kb = None, None
+    try:
+        if act == "unwarn":
+            if get_warns(chat_id, arg) <= 0:
+                return await cb.answer("Ogohlantirishi qolmagan.", show_alert=True)
+            w = await do_warn(chat_id, arg, name, -1)
+            log_add(chat_id, "unwarn", uid=arg, name=name, note=f"{w}/3")
+            txt, kb = t_unwarn(arg, name, w, adm), mod_kb("➕ 1 warn", f"md:warn:{arg}")
+        elif act == "warn":
+            txt, kb = await warn_apply(chat_id, arg, name, adm)
+        elif act == "unmute":
+            if not await unmute(chat_id, arg):
+                return await cb.answer("❗ Botda cheklash huquqi yo'q.", show_alert=True)
+            txt = t_unmute(arg, name, adm)
+        elif act == "unban":
+            await bot.unban_chat_member(chat_id, arg, only_if_banned=True)
+            txt = t_unban(arg, name, adm)
+        elif act == "unbanch":
+            await bot.unban_chat_sender_chat(chat_id, arg)
+            txt = f"✅ <b>Kanal blokdan chiqarildi</b>\n👮 Admin: {adm}"
+        elif act == "unlock":
+            if not await unlock_chat(chat_id):
+                return await cb.answer("❗ Botda huquq yo'q.", show_alert=True)
+            txt = t_unlock(adm)
+        else:
+            return await cb.answer()
+    except Exception as e:
+        log.warning("mod_button %s: %s", act, e)
+        return await cb.answer("❗ Bajarib bo'lmadi.", show_alert=True)
+    try:
+        await cb.message.edit_text(txt, reply_markup=kb)
+    except Exception:
+        pass
+    await cb.answer("✅ Bajarildi")
 
 
 @dp.message(GROUPS, Command("report"))
@@ -965,12 +1395,12 @@ async def cmd_report(msg: Message):
         return
     link = (f"https://t.me/{msg.chat.username}/{r.message_id}" if msg.chat.username
             else f"https://t.me/c/{str(msg.chat.id).replace('-100', '')}/{r.message_id}")
-    who = uname(r.from_user) if r.from_user else "?"
+    who_ = uname(r.from_user) if r.from_user else "?"
     bg(notify(msg.chat.id, "report", f"🚩 {html.escape(uname(msg.from_user))} shikoyat qildi: "
-                                     f"{html.escape(who)} xabari — <a href=\"{link}\">ko'rish</a>"))
+                                     f"{html.escape(who_)} xabari — <a href=\"{link}\">ko'rish</a>"))
     try:
         m = await bot.send_message(msg.chat.id, "✅ Shikoyatingiz adminlarga yuborildi.")
-        bg(later_delete(msg.chat.id, m.message_id, 15))
+        del_later(msg.chat.id, m.message_id, 15)
     except Exception:
         pass
 
@@ -996,15 +1426,40 @@ async def cmd_del(msg: Message):
 
 
 @dp.message(GROUPS, Command("pin"))
-async def cmd_pin(msg: Message, command: CommandObject):
+async def cmd_pin(msg: Message):
     if not await need_admin(msg, right="can_pin_messages"):
         return
-    quiet = (command.args or "").strip().lower() in ("jim", "silent", "s")
+    mid = msg.reply_to_message.message_id
+    await delete(msg, spam=False)
     try:
-        await bot.pin_chat_message(msg.chat.id, msg.reply_to_message.message_id, disable_notification=quiet)
-        await delete(msg, spam=False)
+        q_ = await msg.reply_to_message.reply(
+            "📌 <b>Bu xabarni mahkamlaymi?</b>",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                btn("✅ Ha", "success", callback_data=f"pin:y:{mid}:{msg.from_user.id}"),
+                btn("❌ Yo'q", "danger", callback_data=f"pin:n:{mid}:{msg.from_user.id}")]]))
+        del_later(msg.chat.id, q_.message_id, 120)
     except Exception:
-        await reply_tmp(msg, "❗ Mahkamlab bo'lmadi — botda xabar mahkamlash huquqi yo'q.")
+        pass
+
+
+@dp.callback_query(F.data.startswith("pin:"))
+async def pin_answer(cb: CallbackQuery):
+    _, yn, mid, aid = cb.data.split(":")
+    chat_id = cb.message.chat.id
+    if cb.from_user.id != int(aid) and not await has_right(chat_id, cb.from_user.id, "can_pin_messages"):
+        return await cb.answer("⛔ Bu tugma faqat adminlar uchun.", show_alert=True)
+    if yn == "y":
+        try:
+            await bot.pin_chat_message(chat_id, int(mid))
+        except Exception:
+            return await cb.answer("❗ Botda xabar mahkamlash huquqi yo'q.", show_alert=True)
+        await cb.answer("📌 Mahkamlandi")
+    else:
+        await cb.answer("Bekor qilindi")
+    try:
+        await cb.message.delete()
+    except Exception:
+        pass
 
 
 @dp.message(GROUPS, Command("unpin"))
@@ -1016,7 +1471,9 @@ async def cmd_unpin(msg: Message):
             await bot.unpin_chat_message(msg.chat.id, message_id=msg.reply_to_message.message_id)
         else:
             await bot.unpin_chat_message(msg.chat.id)
-        await reply_tmp(msg, "📌 Mahkamdan yechildi.", 15)
+        await delete(msg, spam=False)
+        m = await bot.send_message(msg.chat.id, "📌 Mahkamdan yechildi.")
+        del_later(msg.chat.id, m.message_id, 15)
     except Exception:
         await reply_tmp(msg, "❗ Bajarib bo'lmadi — botda xabar mahkamlash huquqi yo'q.")
 
@@ -1039,7 +1496,8 @@ async def unlock_chat(chat_id, by_timer=False):
         await bot.set_chat_permissions(chat_id, ChatPermissions(**perms) if perms else OPEN,
                                        use_independent_chat_permissions=True)
         if by_timer:
-            await bot.send_message(chat_id, "🔓 Guruh yana ochildi — yozishingiz mumkin.")
+            m = await bot.send_message(chat_id, "🔓 <b>Guruh ochildi</b>\nHamma yoza oladi.")
+            del_later(chat_id, m.message_id, PUN_TTL)
         return True
     except Exception as e:
         log.warning("unlock %s: %s", chat_id, e)
@@ -1065,9 +1523,8 @@ async def cmd_lock(msg: Message, command: CommandObject):
     if dur:
         c["lock_until"] = time.time() + dur
     ex("UPDATE groups SET cnt=? WHERE chat_id=?", json.dumps(c), msg.chat.id)
-    log_add(msg.chat.id, "mute", msg.from_user, note=f"guruh yopildi{' · ' + dur_txt(dur) if dur else ''}")
-    await msg.answer(f"🔒 <b>Guruh vaqtincha yopildi.</b>\nHozir faqat adminlar yoza oladi."
-                     + (f"\n⏱ {dur_txt(dur)}dan keyin o'zi ochiladi." if dur else "\nOchish: /unlock"))
+    log_add(msg.chat.id, "lock", msg.from_user, note=f"guruh yopildi{' · ' + dur_txt(dur) if dur else ''}")
+    await mod_send(msg, t_lock(dur, who(msg.from_user)), mod_kb("↩️ Bekor qilish", "md:unlock:0"))
 
 
 @dp.message(GROUPS, Command("unlock"))
@@ -1075,36 +1532,28 @@ async def cmd_unlock(msg: Message):
     if not await need_admin(msg, need_reply=False, right="can_change_info"):
         return
     if await unlock_chat(msg.chat.id):
-        await msg.answer("🔓 Guruh ochildi — yozishingiz mumkin.")
+        await mod_send(msg, t_unlock(who(msg.from_user)))
     else:
         await reply_tmp(msg, "❗ Ochib bo'lmadi — botda a'zolarni cheklash huquqi yo'q.")
 
 
 async def lock_loop():
+    """Har 30 soniyada: vaqti kelgan guruhlarni ochadi va vaqti kelgan xabarlarni o'chiradi."""
     while True:
         try:
             for g in q("SELECT chat_id, cnt FROM groups WHERE active=1 AND cnt LIKE '%lock_until%'"):
                 u = json.loads(g["cnt"] or "{}").get("lock_until")
                 if u and u <= time.time():
                     await unlock_chat(g["chat_id"], by_timer=True)
+            for d in q("SELECT chat_id, msg_id FROM deletes WHERE at<=? LIMIT 200", time.time()):
+                try:
+                    await bot.delete_message(d["chat_id"], d["msg_id"])
+                except Exception:
+                    pass
+                ex("DELETE FROM deletes WHERE chat_id=? AND msg_id=?", d["chat_id"], d["msg_id"])
         except Exception as e:
             log.warning("lock_loop: %s", e)
         await asyncio.sleep(30)
-
-
-@dp.message(GROUPS, Command("warns"))
-async def cmd_warns(msg: Message):
-    t = msg.from_user
-    r = msg.reply_to_message
-    if r and r.from_user and r.from_user.id != t.id:
-        if not await is_admin(msg.chat.id, t.id):
-            return await reply_tmp(msg, "⛔ Boshqalarning ogohlantirishlarini faqat adminlar ko'radi.", 15)
-        t = r.from_user
-    m = q1("SELECT warns FROM members WHERE chat_id=? AND user_id=?", msg.chat.id, t.id)
-    w = m["warns"] if m else 0
-    bar = "🟥" * w + "⬜" * (3 - w)
-    tip = "Hech qanday ogohlantirish yo'q 👍" if not w else "3 ta bo'lsa — 1 kun yoza olmaydi."
-    await reply_tmp(msg, f"⚠️ {mention(t)}: <b>{w}/3</b> {bar}\n{tip}", 60)
 
 
 @dp.message(GROUPS, Command("rules", "qoidalar"))
@@ -1143,7 +1592,8 @@ async def me_card(chat_id, u, for_admin=False):
     if rank:
         t.append(f"🏆 Haftalik reyting: <b>{rank}-o'rin</b>")
     t.append(f"👥 Guruhga qo'shgan odamlari: {m['adds'] if m else 0} ta")
-    t.append(f"⚠️ Ogohlantirishlar: {m['warns'] if m else 0} / 3")
+    w = m["warns"] if m else 0
+    t.append(f"⚠️ Ogohlantirishlar: {warn_bar(w)} <b>{w}/3</b>")
     t.append(f"🎖 Maqomi: {role}")
     if for_admin:
         t.insert(0, "🔎 <i>Admin so'rovi bo'yicha</i>\n")
@@ -1163,7 +1613,7 @@ async def dm_reply(msg: Message, dm_text, what, deep):
                                                         url=f"https://t.me/{BOT_USERNAME}?start={deep}")]])
     try:
         m = await msg.reply(text, reply_markup=kb)
-        bg(later_delete(msg.chat.id, m.message_id, 60))
+        del_later(msg.chat.id, m.message_id, INFO_TTL)
     except Exception:
         pass
 
@@ -1215,7 +1665,7 @@ async def cmd_top(msg: Message):
                                                     url=f"https://t.me/{BOT_USERNAME}?start=top{msg.chat.id}")]])
     try:
         m = await msg.reply(f"🏆 <b>Haftaning eng faollari</b>\n\n{body}", reply_markup=kb)
-        bg(later_delete(msg.chat.id, m.message_id, 120))
+        del_later(msg.chat.id, m.message_id, INFO_TTL)
     except Exception:
         pass
 
@@ -1264,7 +1714,7 @@ async def cmd_id(msg: Message):
     other = r.from_user if r and r.from_user and r.from_user.id != msg.from_user.id else None
     try:
         m = await msg.reply(id_text(other or msg.from_user))
-        bg(later_delete(msg.chat.id, m.message_id, 120))
+        del_later(msg.chat.id, m.message_id, INFO_TTL)
     except Exception:
         pass
 
@@ -1321,17 +1771,7 @@ async def guard(msg: Message):
     if admin and not (c["force"].get("test") and c["force"]["on"]):
         return
     if not admin:
-        a = await impersonates(chat.id, u)
-        if a:
-            await delete(msg)
-            try:
-                await bot.ban_chat_member(chat.id, u.id)
-                log_add(chat.id, "ban", u, note=f"admin {uname(a)} nomidan")
-                bg(notify(chat.id, "imp", f"🕵️ {html.escape(uname(u))} admin <b>{html.escape(uname(a))}</b> "
-                                          "nomini o'g'irlagani uchun chiqarildi."))
-            except Exception:
-                pass
-            return
+        bg(clone_check(chat, u))
         text = msg.text or msg.caption or ""
         ents = (msg.entities or []) + (msg.caption_entities or [])
         if s.get("flood"):
@@ -1380,46 +1820,155 @@ async def guard(msg: Message):
 
 # ═══════════════════════ Zayavkalar ═══════════════════════
 _KUN = ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"]
+_OY = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"]
 _PICK = [("🍎", "Olmani"), ("🍌", "Bananni"), ("🍇", "Uzumni"), ("🥕", "Sabzini"), ("🍉", "Tarvuzni"), ("🐱", "Mushukni"),
-         ("🐶", "Itni"), ("🚗", "Mashinani"), ("⚽", "To'pni"), ("🌙", "Oyni"), ("☀️", "Quyoshni"), ("🏠", "Uyni")]
-_HEARTS = [("❤️", "Qizil"), ("💙", "Ko'k"), ("💚", "Yashil"), ("💛", "Sariq")]
+         ("🐶", "Itni"), ("🚗", "Mashinani"), ("⚽", "To'pni"), ("🌙", "Oyni"), ("☀️", "Quyoshni"), ("🏠", "Uyni"),
+         ("✈️", "Samolyotni"), ("🐟", "Baliqni"), ("🌳", "Daraxtni"), ("📚", "Kitobni"), ("⏰", "Soatni"),
+         ("🎁", "Sovg'ani"), ("🐄", "Sigirni"), ("🍞", "Nonni"), ("🚲", "Velosipedni"), ("🌸", "Gulni")]
+_HEARTS = [("❤️", "Qizil"), ("💙", "Ko'k"), ("💚", "Yashil"), ("💛", "Sariq"), ("🧡", "To'q sariq"), ("💜", "Binafsha"),
+           ("🖤", "Qora"), ("🤍", "Oq")]
+_GROUPS = {
+    "meva": (["🍎", "🍌", "🍇", "🍐", "🍊", "🍉", "🍓", "🍒"], "Qaysi biri meva?"),
+    "hayvon": (["🐱", "🐶", "🐄", "🐴", "🐑", "🐔", "🐰", "🐻"], "Qaysi biri hayvon?"),
+    "transport": (["🚗", "🚌", "🚲", "✈️", "🚂", "🚕", "🛵", "🚢"], "Qaysi biri transport?"),
+    "sabzavot": (["🥕", "🥔", "🍅", "🥒", "🧅", "🌽", "🥬", "🫑"], "Qaysi biri sabzavot?"),
+    "sport": (["⚽", "🏀", "🎾", "🏐", "🏈", "🏓", "🥊", "⛳"], "Qaysi biri sport buyumi?"),
+}
+_WORDS = {
+    "hayvon": (["mushuk", "it", "ot", "sigir", "qo'y", "quyon", "tovuq", "echki"],
+               ["stol", "non", "kitob", "deraza", "qalam", "eshik", "choynak", "telefon"]),
+    "rang": (["qizil", "ko'k", "yashil", "sariq", "oq", "qora", "pushti", "kulrang"],
+             ["olma", "uy", "daryo", "kitob", "mashina", "tosh", "sut", "qor"]),
+    "meva": (["olma", "nok", "uzum", "anor", "o'rik", "shaftoli", "gilos", "behi"],
+             ["sabzi", "kartoshka", "piyoz", "karam", "bodring", "pomidor", "lavlagi", "turp"]),
+}
+_last_quiz = {}       # uid -> oxirgi savol turi (ketma-ket takrorlanmasin)
+QUIZ_KINDS = ["add", "sub", "max", "min", "next_day", "prev_day", "next_month", "prev_month", "pick", "heart",
+              "group", "word", "count", "odd", "seq", "seq_back", "double", "even", "clock", "word_rang", "word_meva",
+              "week_len", "compare"]
 
 
-def make_quiz():
-    """Oson, tasodifiy savol: (savol, variantlar, to'g'ri javob indeksi)."""
-    kind = random.choice(["math", "pick", "cmp", "heart", "day"])
-    if kind == "math":
+def _num_opts(ans, lo=0, spread=3):
+    opts = {ans}
+    while len(opts) < 4:
+        x = ans + random.choice([d for d in range(-spread, spread + 1) if d])
+        if x >= lo:
+            opts.add(x)
+    return [str(x) for x in opts], str(ans)
+
+
+QZT = {   # qo'shimchali savollar har tilda alohida (lug'at bilan o'girib bo'lmaydi)
+    "next_day": {"uz": "📅 {x}dan keyin qaysi kun?", "ru": "📅 Какой день после: {x}?", "en": "📅 Which day comes after {x}?"},
+    "prev_day": {"uz": "📅 {x}dan oldin qaysi kun?", "ru": "📅 Какой день перед: {x}?", "en": "📅 Which day comes before {x}?"},
+    "next_month": {"uz": "🗓 {x}dan keyin qaysi oy?", "ru": "🗓 Какой месяц после: {x}?", "en": "🗓 Which month comes after {x}?"},
+    "prev_month": {"uz": "🗓 {x}dan oldin qaysi oy?", "ru": "🗓 Какой месяц перед: {x}?", "en": "🗓 Which month comes before {x}?"},
+    "compare": {"uz": "⚖️ {a} va {b} — qaysi biri katta?", "ru": "⚖️ {a} или {b} — что больше?", "en": "⚖️ {a} or {b} — which is bigger?"},
+    "clock": {"uz": "⏰ Soat {h}:00 dan {a} soat keyin soat necha bo'ladi?", "ru": "⏰ Сейчас {h}:00. Который час будет через {a} ч?",
+              "en": "⏰ It's {h}:00. What time will it be in {a} h?"},
+}
+
+
+def qzt(kind, lang, **kw):
+    t = QZT[kind].get(lang) or QZT[kind]["uz"]
+    for k, v in kw.items():
+        if lang != "uz" and isinstance(v, str):
+            v = TR.tr(v, lang) if lang in ("ru", "en") else i18n.cyrl(v)
+        t = t.replace("{" + k + "}", str(v))
+    return i18n.cyrl(t) if lang == "cyr" else t
+
+
+def make_quiz(uid=0, lang="uz"):
+    """Oson, tasodifiy savol: (savol, variantlar, to'g'ri javob indeksi). Bitta odamga bir tur ketma-ket tushmaydi."""
+    kind = random.choice([k for k in QUIZ_KINDS if k != _last_quiz.get(uid)])
+    _last_quiz[uid] = kind
+    if len(_last_quiz) > 5000:
+        _last_quiz.clear()
+    if kind == "add":
         a, b = random.randint(1, 9), random.randint(1, 9)
-        ans = a + b
-        opts = {ans}
-        while len(opts) < 4:
-            opts.add(max(2, ans + random.choice([-3, -2, -1, 1, 2, 3])))
-        q_ = f"🧮 {a} + {b} = ?"
-        opts = [str(x) for x in opts]
-        ans = str(ans)
+        q_, (opts, ans) = f"🧮 {a} + {b} = ?", _num_opts(a + b, 1)
+    elif kind == "sub":
+        a = random.randint(5, 15)
+        b = random.randint(1, a - 1)
+        q_, (opts, ans) = f"🧮 {a} − {b} = ?", _num_opts(a - b, 0)
+    elif kind == "double":
+        a = random.randint(2, 9)
+        q_, (opts, ans) = f"✖️ {a} × 2 = ?", _num_opts(a * 2, 1)
+    elif kind in ("max", "min"):
+        nums = random.sample(range(1, 60), 4)
+        q_ = "🔢 Qaysi son eng katta?" if kind == "max" else "🔢 Qaysi son eng kichik?"
+        opts, ans = [str(x) for x in nums], str(max(nums) if kind == "max" else min(nums))
+    elif kind == "compare":
+        a, b = random.sample(range(1, 30), 2)
+        q_, opts, ans = qzt("compare", lang, a=a, b=b), [str(a), str(b)], str(max(a, b))
+    elif kind == "even":
+        evens = random.sample(range(2, 40, 2), 1)
+        odds = random.sample(range(1, 40, 2), 3)
+        q_, opts, ans = "🔢 Qaysi son juft?", [str(x) for x in evens + odds], str(evens[0])
+    elif kind in ("next_day", "prev_day"):
+        i = random.randrange(7)
+        ans = _KUN[(i + (1 if kind == "next_day" else -1)) % 7]
+        others = random.sample([d for d in _KUN if d not in (ans, _KUN[i])], 3)
+        q_ = qzt(kind, lang, x=_KUN[i])
+        opts = [ans] + others
+    elif kind in ("next_month", "prev_month"):
+        i = random.randrange(12)
+        ans = _OY[(i + (1 if kind == "next_month" else -1)) % 12]
+        others = random.sample([m for m in _OY if m not in (ans, _OY[i])], 3)
+        q_ = qzt(kind, lang, x=_OY[i])
+        opts = [ans] + others
+    elif kind == "week_len":
+        q_, opts, ans = "📅 Bir haftada necha kun bor?", ["5", "6", "7", "8"], "7"
     elif kind == "pick":
         items = random.sample(_PICK, 4)
         e, name = random.choice(items)
         q_, opts, ans = f"👆 {name} tanlang", [x[0] for x in items], e
-    elif kind == "cmp":
-        nums = random.sample(range(1, 50), 3)
-        q_, opts, ans = "🔢 Qaysi son eng katta?", [str(x) for x in nums], str(max(nums))
     elif kind == "heart":
-        e, name = random.choice(_HEARTS)
-        q_, opts, ans = f"🎨 {name} yurakni bosing", [x[0] for x in _HEARTS], e
-    else:
-        i = random.randrange(7)
-        ans = _KUN[(i + 1) % 7]
-        others = random.sample([d for d in _KUN if d not in (ans, _KUN[i])], 2)
-        q_, opts = f"📅 {_KUN[i]}dan keyin qaysi kun?", [ans] + others
+        items = random.sample(_HEARTS, 4)
+        e, name = random.choice(items)
+        q_, opts, ans = f"🎨 {name} yurakni bosing", [x[0] for x in items], e
+    elif kind == "group":
+        g = random.choice(list(_GROUPS))
+        right, title = _GROUPS[g]
+        ans = random.choice(right)
+        pool = [e for k, (v, _) in _GROUPS.items() if k != g for e in v]
+        q_, opts = f"👆 {title}", [ans] + random.sample(pool, 3)
+    elif kind in ("word", "word_rang", "word_meva"):
+        key = {"word": "hayvon", "word_rang": "rang", "word_meva": "meva"}[kind]
+        yes, no = _WORDS[key]
+        ans = random.choice(yes)
+        q_ = {"hayvon": "🔤 Qaysi biri hayvon?", "rang": "🔤 Qaysi biri rang?", "meva": "🔤 Qaysi biri meva?"}[key]
+        opts = [ans] + random.sample(no, 3)
+    elif kind == "count":
+        e = random.choice(["🍎", "⭐", "🐟", "🌸", "⚽", "🍬"])
+        n = random.randint(2, 7)
+        q_, (opts, ans) = f"🔢 Nechta? {e * n}", _num_opts(n, 1, 2)
+    elif kind == "odd":
+        g = random.choice(list(_GROUPS))
+        same = random.sample(_GROUPS[g][0], 3)
+        ans = random.choice([e for k, (v, _) in _GROUPS.items() if k != g for e in v])
+        q_, opts = "🧩 Qaysi biri boshqalarga o'xshamaydi?", same + [ans]
+    elif kind in ("seq", "seq_back"):
+        step = random.choice([1, 2, 5, 10])
+        start = random.randint(1, 10) * (step if step >= 5 else 1)
+        seq = [start + step * i for i in range(4)]
+        if kind == "seq_back":
+            seq = seq[::-1]
+        q_, (opts, ans) = f"🔢 Keyingi son qaysi: {', '.join(map(str, seq[:3]))}, ?", _num_opts(seq[3], 0, max(2, step))
+    else:  # clock
+        h = random.randint(1, 10)
+        add = random.randint(1, 3)
+        q_, (opts, ans) = qzt("clock", lang, h=h, a=add), _num_opts(h + add, 1, 2)
+        opts = [f"{x}:00" for x in opts]
+        ans = f"{ans}:00"
     random.shuffle(opts)
     return q_, opts, opts.index(ans)
 
 
 async def send_quiz(req, chat, u):
-    q_, opts, ok = make_quiz()
+    q_, opts, ok = make_quiz(u.id, user_lang(u.id))
     ex("UPDATE requests SET quiz=?, qstate='wait' WHERE chat_id=? AND user_id=?", ok, chat.id, u.id)
-    kb = InlineKeyboardMarkup(inline_keyboard=[[btn(o, callback_data=f"qz:{chat.id}:{i}") for i, o in enumerate(opts)]])
+    bts = [btn(o, callback_data=f"qz:{chat.id}:{i}") for i, o in enumerate(opts)]
+    kb = InlineKeyboardMarkup(inline_keyboard=[bts[i:i + 2] for i in range(0, len(bts), 2)])
     body = fill(sget("txt_quiz"), name=uname(u), chat_title=chat.title or "")
     try:
         await bot.send_message(req.user_chat_id or u.id, f"{body}\n\n<b>{html.escape(q_)}</b>\n\n"
@@ -1542,7 +2091,10 @@ async def send_post(row):
             except Exception:
                 pass
         try:
-            m = await bot.send_message(gid, html.escape(p["txt"]), reply_markup=kb)
+            if p.get("c"):
+                m = await send_content(gid, p["c"], kb_of(p["c"].get("btns")))
+            else:
+                m = await bot.send_message(gid, html.escape(p["txt"]), reply_markup=kb)
             msgs[str(gid)] = m.message_id
             n += 1
             if p.get("pin"):
@@ -1581,7 +2133,7 @@ async def post_loop():
         try:
             for row in q("SELECT * FROM posts"):
                 p = json.loads(row["data"])
-                if p.get("on") and p.get("txt") and post_due(p, row["last"] or 0):
+                if p.get("on") and (p.get("c") or p.get("txt")) and post_due(p, row["last"] or 0):
                     await send_post(row)
         except Exception as e:
             log.exception("post_loop: %s", e)
@@ -1683,6 +2235,8 @@ async def start(msg: Message, command: CommandObject):
     valid = ref and ref != u.id and not u.is_bot and q1("SELECT 1 FROM users WHERE user_id=?", ref)
     if touch_user(u, ref if valid else None) and valid:
         await credit_ref(ref, u)
+    if arg == "stats":
+        return await cmd_stats(msg)
     await msg.answer(start_text(u), reply_markup=start_kb())
     for pre in ("me", "top", "st", "id"):
         rest = arg[len(pre):]
@@ -1711,6 +2265,640 @@ async def video_guide(cb: CallbackQuery):
     except Exception as e:
         log.warning("qo'llanma: %s", e)
     await cb.answer()
+
+
+# ═══════════════════════ 📩 Xabarni botga yuborish (avto xabar, takroriy xabar, ega xabarlari) ═══════════════════════
+_ask = {}           # uid -> {"k": tur, ...}  — bot hozir shu odamdan nima kutyapti
+_bc_draft = {}      # ega: {"c": content, "target": "users"|"groups"}
+ASK_TTL = 3600
+TPL_LABEL = {"txt_force": "Majburiy obuna xabari", "txt_wel": "Kutib olish xabari", "txt_join_ok": "Zayavka qabul qilindi",
+             "txt_join_wait": "Zayavka kutilmoqda", "txt_captcha": "Kapcha xabari", "txt_quiz": "Zayavka savoli",
+             "guides_text": "Video qo'llanma matni"}
+
+
+def ent_dump(ents):
+    out = []
+    for e in ents or []:
+        if e.type in ("text_mention",):
+            continue
+        d = e.model_dump(exclude_none=True, exclude={"user"})
+        out.append({k: v for k, v in d.items() if k in ("type", "offset", "length", "url", "language", "custom_emoji_id")})
+    return out
+
+
+def content_of(msg: Message):
+    """Xabardan saqlanadigan ko'rinish: turi, matn, bezaklar (premium emoji ham), fayl ID."""
+    t, fid, name = "text", None, None
+    if msg.photo:
+        t, fid = "photo", msg.photo[-1].file_id
+    elif msg.video:
+        t, fid, name = "video", msg.video.file_id, msg.video.file_name
+    elif msg.animation:
+        t, fid = "animation", msg.animation.file_id
+    elif msg.document:
+        t, fid, name = "document", msg.document.file_id, msg.document.file_name
+    elif msg.audio:
+        t, fid, name = "audio", msg.audio.file_id, msg.audio.file_name
+    elif msg.voice:
+        t, fid = "voice", msg.voice.file_id
+    elif not msg.text:
+        return None
+    text = msg.text or msg.caption or ""
+    if t != "text" and len(text) > 1024:
+        return {"error": "Rasm/video ostidagi matn 1024 belgidan oshmasin."}
+    return {"type": t, "text": text[:4096], "ents": ent_dump(msg.entities or msg.caption_entities), "fid": fid,
+            "name": name, "btns": []}
+
+
+BTN_RE = re.compile(r"^(.+?)\s*[-–—]\s*((?:https?|tg)://\S+|@[A-Za-z0-9_]{4,32}|t\.me/\S+)$")
+
+
+def parse_btns(text):
+    """'Nomi - https://link' — har qator alohida qator; bir qatorda bir nechta: '... | ...'."""
+    rows, bad = [], []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        row = []
+        for part in line.split("|"):
+            m = BTN_RE.match(part.strip())
+            if not m:
+                bad.append(part.strip())
+                continue
+            label, url = m.group(1).strip()[:60], m.group(2)
+            if url.startswith("@"):
+                url = "https://t.me/" + url[1:]
+            elif url.startswith("t.me/"):
+                url = "https://" + url
+            row.append({"t": label, "u": url[:300]})
+        if row:
+            rows.append(row[:4])
+    return rows[:8], bad
+
+
+def kb_of(btns):
+    if not btns:
+        return None
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=b["t"], url=b["u"]) for b in row]
+                                                 for row in btns])
+
+
+def _ents(c, extra=""):
+    return [MessageEntity(**e) for e in c.get("ents") or []]
+
+
+async def send_content(chat_id, c, kb=None, extra=""):
+    """Saqlangan ko'rinishni yuboradi. Premium emoji rad etilsa — usiz qayta yuboradi."""
+    text = (c.get("text") or "") + extra
+    tok = i18n.NO_TR.set(True)
+    try:
+        return await _send_content(chat_id, c, kb, text)
+    finally:
+        i18n.NO_TR.reset(tok)
+
+
+async def _send_content(chat_id, c, kb, text):
+    for attempt in (0, 1):
+        ents = _ents(c) if attempt == 0 else [MessageEntity(**e) for e in c.get("ents") or []
+                                               if e.get("type") != "custom_emoji"]
+        ents = ents or None
+        try:
+            t, fid = c["type"], c.get("fid")
+            if t == "text":
+                return await bot.send_message(chat_id, text, entities=ents, parse_mode=None, reply_markup=kb,
+                                              disable_web_page_preview=False)
+            kw = dict(caption=text[:1024] or None, caption_entities=ents if text else None, parse_mode=None,
+                      reply_markup=kb)
+            if t == "photo":
+                return await bot.send_photo(chat_id, fid, **kw)
+            if t == "video":
+                return await bot.send_video(chat_id, fid, **kw)
+            if t == "animation":
+                return await bot.send_animation(chat_id, fid, **kw)
+            if t == "audio":
+                return await bot.send_audio(chat_id, fid, **kw)
+            if t == "voice":
+                return await bot.send_voice(chat_id, fid, **kw)
+            return await bot.send_document(chat_id, fid, **kw)
+        except Exception as e:
+            if attempt == 0 and any(k in str(e).upper() for k in ("ENTITY", "EMOJI", "DOCUMENT_INVALID")):
+                continue
+            raise
+
+
+def content_summary(c):
+    kind = {"text": "📝 Matn", "photo": "🖼 Rasm", "video": "🎬 Video", "animation": "🎞 GIF", "document": "📎 Fayl",
+            "audio": "🎵 Audio", "voice": "🎤 Ovozli xabar"}.get(c.get("type"), "📝")
+    pe = sum(1 for e in c.get("ents") or [] if e.get("type") == "custom_emoji")
+    n = sum(len(r) for r in c.get("btns") or [])
+    return f"{kind}{f' · 💎 {pe} ta premium emoji' if pe else ''} · 🔘 {n} ta tugma"
+
+
+def cancel_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[[btn("✖️ Bekor qilish", callback_data="ask:x")]])
+
+
+def panel_btn():
+    return btn("📱 Panelga qaytish", "primary", web_app=WebAppInfo(url=WEBAPP_URL))
+
+
+def ask_set(uid, **d):
+    d["ts"] = time.time()
+    _ask[uid] = d
+
+
+def ask_get(uid):
+    d = _ask.get(uid)
+    if d and time.time() - d["ts"] < ASK_TTL:
+        return d
+    _ask.pop(uid, None)
+    return None
+
+
+BTN_HELP = ("🔘 <b>Tugmalarni yuboring</b>\n\nHar bir qator — bitta tugma:\n"
+            "<code>Kanalimiz - https://t.me/kanal</code>\n<code>Admin - @username</code>\n\n"
+            "Bir qatorga ikkita tugma: <code>Sayt - https://site.uz | Kanal - @kanal</code>")
+
+
+async def ask_start(uid, k, **d):
+    """Web App'dan chaqiriladi: bot foydalanuvchiga 'xabarni yuboring' deb yozadi."""
+    if k == "ah":
+        txt = ("📤 <b>Avto xabar</b>\n\nGuruhlarga yuboriladigan xabarni shu yerga yuboring 👇\n\n"
+               "• Matn, rasm, video, GIF yoki fayl\n• Qalin, kursiv, havola va 💎 premium emojilar saqlanadi\n"
+               "• Tugmalarni keyingi qadamda qo'shasiz\n\n"
+               "<i>💎 Premium emoji guruhda faqat ulangan akkauntda Telegram Premium bo'lsa ko'rinadi.</i>")
+    elif k == "post":
+        txt = ("🔁 <b>Takroriy xabar</b>\n\nGuruhlarga bot nomidan vaqti-vaqti bilan ketadigan xabarni yuboring 👇\n\n"
+               "• Matn, rasm, video yoki fayl\n• Tugmalarni keyingi qadamda qo'shasiz")
+    elif k == "bc":
+        who_ = "bot foydalanuvchilariga" if d.get("target") == "users" else "barcha guruhlarga"
+        txt = (f"📨 <b>Xabar yuborish — {who_}</b>\n\nYubormoqchi bo'lgan xabaringizni shu yerga yuboring 👇\n\n"
+               "• Matn, rasm, video yoki fayl\n• 💎 Premium emoji va bezaklar saqlanadi\n"
+               "• Tugma qo'shish va yuborishdan oldin ko'rib chiqasiz")
+    elif k == "rules":
+        g = get_group(d["gid"])
+        txt = (f"📜 <b>«{html.escape(g['title'] if g else '')}» guruhi qoidalari</b>\n\nYangi qoidalarni bitta "
+               f"xabar qilib yuboring 👇\n\nHozirgi:\n<blockquote>{html.escape(cfg(d['gid'])['rules'] or '—')}</blockquote>")
+    elif k == "ahbtn":
+        try:
+            await bot.send_message(uid, BTN_HELP, reply_markup=cancel_kb())
+        except Exception:
+            return False
+        ask_set(uid, k="btn", of="ah", pid=0, replace=True)
+        return True
+    elif k == "tpl":
+        txt = (f"✏️ <b>{TPL_LABEL.get(d['key'], d['key'])}</b>\n\nYangi matnni yuboring 👇\n\nHozirgi:\n"
+               f"<blockquote>{html.escape(sget(d['key']) or '')}</blockquote>\n\n"
+               "O'zgaruvchilar: <code>{ism}</code> — odam ismi, <code>{guruh}</code> — guruh nomi, "
+               "<code>{soni}</code> — a'zolar soni")
+    else:
+        return False
+    try:
+        await bot.send_message(uid, txt, reply_markup=cancel_kb())
+    except Exception:
+        return False
+    ask_set(uid, k=k, **d)
+    return True
+
+
+async def show_draft(uid, k, c, pid=0):
+    """Ko'rinishni (tugmalari bilan) va boshqaruv tugmalarini ko'rsatadi."""
+    await send_content(uid, c, kb_of(c.get("btns")))
+    rows = [[btn("➕ Tugma qo'shish", callback_data=f"ask:btn:{k}:{pid}")]]
+    if c.get("btns"):
+        rows[0].append(btn("🗑 Tugmalarni olib tashlash", callback_data=f"ask:clr:{k}:{pid}"))
+    if k == "bc":
+        target = _bc_draft.get(uid, {}).get("target")
+        n = (q1("SELECT COUNT(*) n FROM users WHERE blocked=0")["n"] if target == "users" else
+             q1("SELECT COUNT(*) n FROM groups WHERE active=1 AND type='group'")["n"])
+        rows.append([btn(f"📤 Yuborish ({n} ta)", "success", callback_data="ask:send:bc:0"),
+                     btn("✖️ Bekor qilish", "danger", callback_data="ask:x")])
+        head = "📨 <b>Xabar tayyor</b> — yuqorida qanday ko'rinishi 👆"
+    else:
+        rows.append([btn("🔄 Boshqa xabar yuborish", callback_data=f"ask:new:{k}:{pid}")])
+        rows.append([panel_btn()])
+        head = ("✅ <b>Avto xabar saqlandi</b>" if k == "ah" else "✅ <b>Takroriy xabar saqlandi</b>") + \
+               "\nGuruhlarga aynan yuqoridagidek ketadi 👆"
+        if k == "ah" and c.get("btns"):
+            head += "\n\n<i>🔘 Tugmali xabar akkauntingizdan «via @" + BOT_USERNAME + "» orqali ketadi.</i>"
+    await bot.send_message(uid, f"{head}\n\n{content_summary(c)}", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+def _post_get(uid, pid):
+    r = q1("SELECT * FROM posts WHERE id=? AND owner=?", pid, uid)
+    return (r, json.loads(r["data"])) if r else (None, None)
+
+
+def draft_get(uid, k, pid=0):
+    if k == "ah":
+        return AH.get_content(uid) if AH else None
+    if k == "post":
+        _, p = _post_get(uid, pid)
+        return p.get("c") if p else None
+    if k == "bc":
+        return _bc_draft.get(uid, {}).get("c")
+    return None
+
+
+async def draft_put(uid, k, c, pid=0, path=None):
+    if k == "ah":
+        AH.set_content(uid, c, path)
+    elif k == "post":
+        r, p = _post_get(uid, pid)
+        if r:
+            p["c"] = c
+            p.pop("txt", None)
+            ex("UPDATE posts SET data=? WHERE id=?", json.dumps(p, ensure_ascii=False), pid)
+    elif k == "bc":
+        _bc_draft.setdefault(uid, {})["c"] = c
+
+
+async def ah_download(uid, c):
+    """Avto xabar fayli akkauntdan yuborilishi uchun diskka yuklanadi (Bot API: 20 MB gacha)."""
+    if c["type"] == "text":
+        return None
+    AH.media_dir.mkdir(parents=True, exist_ok=True)
+    for old in AH.media_dir.glob(f"{uid}.*"):
+        old.unlink(missing_ok=True)
+    ext = {"photo": "jpg", "video": "mp4", "animation": "mp4", "voice": "ogg", "audio": "mp3"}.get(c["type"])
+    if not ext:
+        ext = (Path(c.get("name") or "").suffix.lstrip(".") or "bin")[:8]
+    path = AH.media_dir / f"{uid}.{ext}"
+    await bot.download(c["fid"], destination=path)
+    return str(path)
+
+
+@dp.message(F.chat.type == ChatType.PRIVATE, lambda m: m.from_user and ask_get(m.from_user.id) is not None
+            and not (m.text or "").startswith("/"))
+async def ask_input(msg: Message):
+    uid = msg.from_user.id
+    d = ask_get(uid)
+    k = d["k"]
+    if k in ("rules", "tpl"):
+        if not msg.text:
+            return await msg.answer("✏️ Faqat matn yuboring.", reply_markup=cancel_kb())
+        if k == "rules":
+            c = cfg(d["gid"])
+            c["rules"] = msg.text[:2000]
+            save_cfg(d["gid"], c)
+            done = "📜 Qoidalar saqlandi"
+        else:
+            sset(d["key"], msg.text[:1000])
+            done = f"✏️ «{TPL_LABEL.get(d['key'], d['key'])}» saqlandi"
+        _ask.pop(uid, None)
+        return await msg.answer(f"✅ <b>{done}</b>", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[panel_btn()]]))
+    if k == "btn":
+        rows, bad = parse_btns(msg.text or "")
+        if not rows:
+            return await msg.answer("❗ Tugmani tushunmadim.\n\n" + BTN_HELP, reply_markup=cancel_kb())
+        c = draft_get(uid, d["of"], d.get("pid", 0))
+        if not c:
+            _ask.pop(uid, None)
+            return await msg.answer("❗ Xabar topilmadi — boshidan boshlang.")
+        c["btns"] = rows if d.get("replace") else (c.get("btns") or []) + rows
+        c["btns"] = c["btns"][:8]
+        await draft_put(uid, d["of"], c, d.get("pid", 0), path=None if d["of"] != "ah" else AH.get_file(uid))
+        _ask.pop(uid, None)
+        if bad:
+            await msg.answer("⚠️ Bular tushunilmadi: " + html.escape(", ".join(bad)[:300]))
+        return await show_draft(uid, d["of"], c, d.get("pid", 0))
+    # ah / post / bc — xabarning o'zi
+    c = content_of(msg)
+    if not c:
+        return await msg.answer("❗ Bu turdagi xabarni saqlab bo'lmaydi. Matn, rasm, video, GIF yoki fayl yuboring.",
+                                reply_markup=cancel_kb())
+    if c.get("error"):
+        return await msg.answer("❗ " + c["error"], reply_markup=cancel_kb())
+    old = draft_get(uid, k, d.get("pid", 0)) or {}
+    c["btns"] = old.get("btns") or []
+    path = None
+    if k == "ah":
+        if not AH:
+            _ask.pop(uid, None)
+            return await msg.answer("❗ Avto xabar hozir o'chiq.")
+        try:
+            path = await ah_download(uid, c)
+        except Exception as e:
+            log.info("ah yuklash: %s", e)
+            return await msg.answer("❗ Faylni yuklab bo'lmadi — 20 MB dan kichik fayl yuboring.", reply_markup=cancel_kb())
+    if k == "bc":
+        _bc_draft.setdefault(uid, {"target": d.get("target", "users")})["target"] = d.get("target", "users")
+    await draft_put(uid, k, c, d.get("pid", 0), path)
+    _ask.pop(uid, None)
+    await show_draft(uid, k, c, d.get("pid", 0))
+
+
+@dp.callback_query(F.data.startswith("ask:"))
+async def ask_button(cb: CallbackQuery):
+    uid = cb.from_user.id
+    p = cb.data.split(":")
+    act = p[1]
+    k = p[2] if len(p) > 2 else ""
+    pid = int(p[3]) if len(p) > 3 and p[3].isdigit() else 0
+    if act == "x":
+        _ask.pop(uid, None)
+        _bc_draft.pop(uid, None)
+        await cb.answer("Bekor qilindi")
+        try:
+            await cb.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        return
+    if k == "bc" and uid != OWNER_ID:
+        return await cb.answer()
+    if act == "btn":
+        ask_set(uid, k="btn", of=k, pid=pid)
+        await cb.answer()
+        return await bot.send_message(uid, BTN_HELP, reply_markup=cancel_kb())
+    if act == "clr":
+        c = draft_get(uid, k, pid)
+        if c:
+            c["btns"] = []
+            await draft_put(uid, k, c, pid, path=AH.get_file(uid) if k == "ah" and AH else None)
+            await cb.answer("🗑 Tugmalar olib tashlandi")
+            return await show_draft(uid, k, c, pid)
+        return await cb.answer("Xabar topilmadi", show_alert=True)
+    if act == "new":
+        await cb.answer()
+        return await ask_start(uid, k, pid=pid)
+    if act == "send" and k == "bc":
+        dr = _bc_draft.pop(uid, None)
+        if not dr or not dr.get("c"):
+            return await cb.answer("Xabar topilmadi", show_alert=True)
+        if _bc_running:
+            return await cb.answer("Oldingi xabar hali yuborilmoqda", show_alert=True)
+        bg(broadcast(dr["c"], dr.get("target", "users"), uid))
+        await cb.answer("📤 Yuborilmoqda…")
+        try:
+            await cb.message.edit_text("📤 <b>Yuborilmoqda…</b>\nTugagach, natijani shu yerga yozaman.")
+        except Exception:
+            pass
+
+
+# ── 🔘 Tugmali avto xabar: akkaunt botning inline rejimi orqali yuboradi («via @bot»)
+@dp.inline_query()
+async def inline_ah(iq: InlineQuery):
+    qtxt = (iq.query or "").strip()
+    if qtxt.startswith("st "):
+        row = q1("SELECT * FROM st_share WHERE id=?", qtxt[3:].strip())
+        if not row or row["uid"] != iq.from_user.id:
+            return await iq.answer([], cache_time=0, is_personal=True)
+        kb = InlineKeyboardMarkup(inline_keyboard=[[btn("📊 Kanalim statistikasini olish", "primary",
+                                                        url=f"https://t.me/{BOT_USERNAME}?start=stats")]])
+        try:
+            return await iq.answer([InlineQueryResultCachedPhoto(id=f"st{row['id']}", photo_file_id=row["fid"],
+                                                                 caption=row["cap"], parse_mode="HTML", reply_markup=kb)],
+                                   cache_time=0, is_personal=True)
+        except Exception as e:
+            log.warning("inline st: %s", e)
+            return
+    if not qtxt.startswith("ah") or not AH:
+        return await iq.answer([], cache_time=0, is_personal=True)
+    c = AH.get_content(iq.from_user.id)
+    if not c or not c.get("btns"):
+        return await iq.answer([], cache_time=0, is_personal=True)
+    sig = "" if is_pro(iq.from_user.id) else f"\n\n{AH.sig()}"
+    kb = kb_of(c["btns"])
+
+    def result(strip):
+        ents = [MessageEntity(**e) for e in c.get("ents") or [] if not (strip and e.get("type") == "custom_emoji")] or None
+        text = (c.get("text") or "") + sig
+        t, fid, rid = c["type"], c.get("fid"), f"ah{iq.from_user.id}"
+        if t == "text":
+            return InlineQueryResultArticle(id=rid, title="Avto xabar", reply_markup=kb, input_message_content=
+                                            InputTextMessageContent(message_text=text, entities=ents, parse_mode=None))
+        kw = dict(id=rid, caption=text[:1024] or None, caption_entities=ents if text else None, parse_mode=None,
+                  reply_markup=kb)
+        if t == "photo":
+            return InlineQueryResultCachedPhoto(photo_file_id=fid, **kw)
+        if t == "video":
+            return InlineQueryResultCachedVideo(video_file_id=fid, title="Video", **kw)
+        if t == "animation":
+            return InlineQueryResultCachedMpeg4Gif(mpeg4_file_id=fid, **kw)
+        if t == "audio":
+            return InlineQueryResultCachedAudio(audio_file_id=fid, **kw)
+        if t == "voice":
+            return InlineQueryResultCachedVoice(voice_file_id=fid, title="Ovozli xabar", **kw)
+        return InlineQueryResultCachedDocument(document_file_id=fid, title=c.get("name") or "Fayl", **kw)
+
+    try:
+        await iq.answer([result(False)], cache_time=0, is_personal=True)
+    except Exception:
+        try:
+            await iq.answer([result(True)], cache_time=0, is_personal=True)
+        except Exception as e:
+            log.warning("inline ah: %s", e)
+
+
+# ═══════════════════════ 📊 /stats — kanal statistikasi (rasm) ═══════════════════════
+_st_wait = {}      # uid -> /stats yozgan vaqt (bot kanalga qo'shilsa avtomatik boshlanadi)
+_st_last = {}      # kanal -> oxirgi hisobot vaqti
+_st_user = defaultdict(list)
+_st_busy = set()
+_st_rot = [0]
+_st_joins = defaultdict(int)   # (acc_id, kun) -> nechta kanalga kirdi
+
+
+def stats_link():
+    return f"https://t.me/{BOT_USERNAME}?startchannel=true&admin=post_messages+invite_users+promote_members"
+
+
+async def my_channels(uid):
+    out = []
+    for g in q("SELECT chat_id, title FROM groups WHERE active=1 AND type='channel' ORDER BY added DESC LIMIT 40"):
+        try:
+            m = await bot.get_chat_member(g["chat_id"], uid)
+            if m.status in (ChatMemberStatus.CREATOR, ChatMemberStatus.ADMINISTRATOR):
+                out.append(g)
+        except Exception:
+            pass
+        if len(out) >= 8:
+            break
+    return out
+
+
+@dp.message(F.chat.type == ChatType.PRIVATE, Command("stats"))
+async def cmd_stats(msg: Message):
+    uid = msg.from_user.id
+    _ask.pop(uid, None)
+    _st_wait[uid] = time.time()
+    y = datetime.now(TZ).year
+    rows = [[btn(f"📊 {g['title']}", "primary", callback_data=f"cst:{g['chat_id']}")] for g in await my_channels(uid)]
+    rows.append([btn("➕ Kanalga admin qilish", "success", url=stats_link())])
+    await msg.answer(f"📊 <b>Kanal statistikasi</b>\n\nKanalingizning 01.01.{y} dan bugungacha bo'lgan statistikasini "
+                     "chiroyli rasm qilib beraman.\n\n1️⃣ Botni kanalingizga admin qiling — pastdagi tugma\n"
+                     "2️⃣ Kanalni tanlang — 1 daqiqada hisobot tayyor\n\n"
+                     "🔒 Tekshiruv uchun texnik akkauntimiz kanalga vaqtincha qo'shiladi va tugagach o'zi chiqib ketadi.",
+                     reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@dp.callback_query(F.data == "cstl")
+async def stats_list(cb: CallbackQuery):
+    await cb.answer()
+    await cmd_stats(cb.message.model_copy(update={"from_user": cb.from_user}))
+
+
+@dp.callback_query(F.data.startswith("cst:"))
+async def stats_button(cb: CallbackQuery):
+    cid = int(cb.data.split(":")[1])
+    try:
+        m = await bot.get_chat_member(cid, cb.from_user.id)
+        ok = m.status in (ChatMemberStatus.CREATOR, ChatMemberStatus.ADMINISTRATOR)
+    except Exception:
+        ok = False
+    if not ok:
+        return await cb.answer("⛔ Siz bu kanalda admin emassiz.", show_alert=True)
+    await cb.answer()
+    bg(run_stats(cb.from_user.id, cid))
+
+
+def _stats_acc():
+    """Bot egasining texnik akkauntlaridan navbatdagisi (kuniga 40 tadan ko'p kanalga kirmaydi)."""
+    if not AH or not AH.enabled:
+        return None
+    day = today()
+    accs = [a for a in AH.accs(OWNER_ID, alive=True) if a["status"] == "ok" and _st_joins[(a["id"], day)] < 40]
+    if not accs:
+        return None
+    _st_rot[0] += 1
+    return accs[_st_rot[0] % len(accs)]
+
+
+THEME_BTN = (("dark", "🌑 To'q"), ("light", "☀️ Och"), ("blue", "🌊 Ko'k"))
+
+
+def stats_kb(cid, tok, theme):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [btn(("✓ " if k == theme else "") + n, callback_data=f"sth:{tok}:{k}") for k, n in THEME_BTN],
+        [btn("🔄 Yangilash", callback_data=f"cst:{cid}"), btn("📊 Boshqa kanal", callback_data="cstl")],
+        [btn("📤 Ulashish", "primary", switch_inline_query=f"st {tok}")]])
+
+
+@dp.callback_query(F.data.startswith("sth:"))
+async def stats_theme(cb: CallbackQuery):
+    _, tok, theme = cb.data.split(":", 2)
+    row = q1("SELECT * FROM st_share WHERE id=?", tok)
+    if not row or row["uid"] != cb.from_user.id or theme not in chstats.THEMES:
+        return await cb.answer("⏳ Hisobot eskirgan — /stats ni qayta yuboring", show_alert=True)
+    ex("INSERT OR REPLACE INTO st_pref VALUES(?,?)", cb.from_user.id, theme)
+    if row["theme"] == theme:
+        return await cb.answer()
+    await cb.answer("🎨")
+    try:
+        dt = json.loads(row["data"])
+        png = await asyncio.to_thread(chstats.render, dt["info"], dt["r"], user_lang(cb.from_user.id), BOT_USERNAME,
+                                      await chat_photo(row["cid"], True), theme)
+        m = await cb.message.edit_media(InputMediaPhoto(media=BufferedInputFile(png, "statistika.png"),
+                                                        caption=row["cap"], parse_mode="HTML"),
+                                        reply_markup=stats_kb(row["cid"], tok, theme))
+        fid = m.photo[-1].file_id if isinstance(m, Message) and m.photo else row["fid"]
+        ex("UPDATE st_share SET theme=?, fid=? WHERE id=?", theme, fid, tok)
+    except Exception as e:
+        log.warning("stats theme: %r", e)
+
+
+async def run_stats(uid, cid):
+    if cid in _st_busy:
+        return await bot.send_message(uid, "⏳ Bu kanal hozir tekshirilmoqda, biroz kuting.")
+    _st_user[uid] = [t for t in _st_user[uid] if time.time() - t < 86400]
+    if len(_st_user[uid]) >= 5 and uid != OWNER_ID:
+        return await bot.send_message(uid, "⏳ Bir kunda 5 tadan ko'p hisobot olib bo'lmaydi. Ertaga urinib ko'ring.")
+    acc = _stats_acc()
+    if not acc:
+        bg(report_error("📊 /stats: texnik akkaunt yo'q — Avto xabar → Akkaunt bo'limida akkaunt ulang"))
+        return await bot.send_message(uid, "😔 Statistika vaqtincha ishlamayapti. Birozdan keyin urinib ko'ring.")
+    _st_busy.add(cid)
+    _st_user[uid].append(time.time())
+    from telethon import functions as TF
+    prog = await bot.send_message(uid, "⏳ <b>Kanal tekshirilmoqda…</b>\nPostlar soniga qarab 10 soniyadan 1 daqiqagacha.")
+    cl = entity = None
+    joined = False
+    try:
+        ch = await bot.get_chat(cid)
+        subs = await bot.get_chat_member_count(cid)
+        cl = await AH.client(acc)
+        if not cl:
+            raise RuntimeError("akkaunt ulanmadi")
+        me = await cl.get_me()
+        bm = await bot.get_chat_member(cid, BOT_ID)
+        can_promote = bool(getattr(bm, "can_promote_members", False))
+        if ch.username:
+            entity = await cl.get_entity(ch.username)
+            if can_promote:
+                await cl(TF.channels.JoinChannelRequest(entity))
+                joined = True
+        else:
+            if not getattr(bm, "can_invite_users", False):
+                raise PermissionError("invite")
+            link = await bot.create_chat_invite_link(cid, member_limit=1, expire_date=int(time.time()) + 600)
+            res = await cl(TF.messages.ImportChatInviteRequest(link.invite_link.rsplit("+", 1)[-1].rsplit("/", 1)[-1]))
+            entity = res.chats[0]
+            joined = True
+        if joined:
+            _st_joins[(acc["id"], today())] += 1
+        promoted = False
+        if can_promote and joined:
+            try:
+                await bot.promote_chat_member(cid, me.id, can_manage_chat=True)
+                promoted = True
+                await asyncio.sleep(1)
+            except Exception as e:
+                log.info("stats promote: %s", e)
+        since = datetime(datetime.now(TZ).year, 1, 1, tzinfo=TZ).timestamp()
+        r = await chstats.collect(cl, entity, since, TZ, promoted)
+        gr = r.get("growth") or []
+        info = {"title": ch.title or "", "username": ch.username, "subs": subs,
+                "subs_delta": (gr[-1][1] - gr[0][1]) if len(gr) > 1 else None,
+                "from": datetime.fromtimestamp(since, TZ).strftime("%d.%m.%Y"), "to": datetime.now(TZ).strftime("%d.%m.%Y"),
+                "days": max(1, int((time.time() - since) // 86400))}
+        lang = user_lang(uid)
+        pr = q1("SELECT theme FROM st_pref WHERE uid=?", uid)
+        theme = pr["theme"] if pr else "dark"
+        png = await asyncio.to_thread(chstats.render, info, r, lang, BOT_USERNAME, await chat_photo(cid, True), theme)
+        lvn = chstats.TXT["uz"]["lv"][chstats.level(info, r)]
+        rx = sorted(r["rx"].items(), key=lambda kv: -kv[1])
+        top = r["top"][0] if r["top"] else None
+        link = (f"https://t.me/{ch.username}/{top[1]}" if ch.username else
+                f"https://t.me/c/{str(cid).replace('-100', '')}/{top[1]}") if top else None
+        cap = (f"📊 <b>{html.escape(info['title'])}</b>\n🗓 {info['from']} — {info['to']}\n\n"
+               f"👥 Obunachilar: <b>{subs:,}</b>"
+               + (f" ({'+' if info['subs_delta'] >= 0 else ''}{info['subs_delta']:,})" if info["subs_delta"] is not None else "")
+               + f"\n🏅 Daraja: <b>{lvn}</b>"
+               + f"\n📝 Postlar: <b>{r['posts']:,}</b>\n👁 Ko'rishlar: <b>{r['views']:,}</b>"
+               + (f"\n{rx[0][0]} Eng sevimli reaksiya: <b>{rx[0][1]:,}</b> marta" if rx else "")
+               + (f"\n🏆 <a href=\"{link}\">Eng ko'p ko'rilgan post</a> — {top[0]:,}" if link else "")
+               + f"\n\n🛡 @{BOT_USERNAME} — guruh va kanallaringiz uchun bot").replace(",", " ")
+        tok = secrets.token_urlsafe(6)
+        sent = await bot.send_photo(uid, BufferedInputFile(png, "statistika.png"), caption=cap[:1024],
+                                    reply_markup=stats_kb(cid, tok, theme))
+        data = json.dumps({"info": info, "r": {k: r[k] for k in ("posts", "views", "fwd", "react", "month", "top", "rx")}},
+                          default=str, ensure_ascii=False)
+        ex("INSERT OR REPLACE INTO st_share VALUES(?,?,?,?,?,?,?,?)", tok, uid, sent.photo[-1].file_id, cap[:1024],
+           time.time(), cid, data, theme)
+        _st_last[cid] = time.time()
+        try:
+            await prog.delete()
+        except Exception:
+            pass
+    except PermissionError:
+        await prog.edit_text("❗ Yopiq kanal uchun botga <b>«Foydalanuvchi qo'shish»</b> (taklif havolasi) huquqini bering "
+                             "va qaytadan urinib ko'ring.")
+    except Exception as e:
+        log.warning("stats %s: %r", cid, e)
+        if "Flood" in type(e).__name__ and acc:
+            AH.ex("UPDATE ah_acc SET status='limited', until=? WHERE id=?", time.time() + 6 * 3600, acc["id"])
+        try:
+            await prog.edit_text("😔 Statistikani olib bo'lmadi. Birozdan keyin qaytadan urinib ko'ring.")
+        except Exception:
+            pass
+    finally:
+        _st_busy.discard(cid)
+        if joined and cl and entity is not None:
+            try:
+                await cl(TF.channels.LeaveChannelRequest(entity))
+            except Exception:
+                pass
 
 
 # ── Ega: premium emoji
@@ -1805,8 +2993,8 @@ def series(chat_id, field, n=30):
     return [rows.get(today(n - 1 - i), 0) for i in range(n)]
 
 
-LOG_TXT = {"join": "kirdi", "leave": "chiqdi", "ban": "chiqarildi", "kick": "chiqarildi", "mute": "jim qilindi",
-           "warn": "ogohlantirildi"}
+LOG_TXT = {"join": "kirdi", "leave": "chiqdi", "ban": "chiqarildi", "kick": "chiqarildi", "mute": "mute qilindi",
+           "warn": "warn oldi", "unwarn": "warn olib tashlandi", "clone": "klon bo'lishi mumkin", "lock": "guruhni yopdi"}
 
 
 async def group_view(chat_id):
@@ -1830,9 +3018,12 @@ async def group_view(chat_id):
         flist.append({**x, "n": k.get("sub", {}).get(x["id"], 0), "ok": await bot_admin_in(x["id"])})
     now = time.time()
     return {
-        "id": chat_id, "name": g["title"], "type": g["type"], "mem": await member_count(chat_id),
+        "id": chat_id, "name": g["title"], "type": g["type"], "mem": await member_count(chat_id), "uname": g["username"],
         "spam": c["spam"], "words": c["words"], "fake": {**c["fake"], "dead": k.get("dead", 0)},
         "captcha": c["captcha"], "imp": c.get("imp", True), "alert": c.get("alert", True),
+        "imp_names": c.get("imp_names", []), "clones": k.get("clones", 0),
+        "clone_log": [{"n": r["name"] or "?", "note": r["note"] or "", "m": int((time.time() - r["ts"]) // 60)}
+                      for r in q("SELECT * FROM logs WHERE chat_id=? AND kind='clone' ORDER BY ts DESC LIMIT 20", chat_id)],
         "force": {"on": c["force"]["on"], "test": c["force"].get("test", False), "list": flist, "wait": wait,
                   "del": k.get("fdel", 0)},
         "add": c["add"], "top": [{"n": r["name"], "v": r["adds"]} for r in top],
@@ -1909,9 +3100,11 @@ async def api_state(request, user, body):
         marks = ",".join("?" * len(gids))
         notifs = [{"id": r["id"], "gid": r["chat_id"], "k": r["kind"], "t": r["text"], "ts": r["ts"]}
                   for r in q(f"SELECT * FROM notifs WHERE chat_id IN ({marks}) ORDER BY ts DESC LIMIT 60", *gids)]
-    return jres({"ok": True, "groups": groups, "posts": posts, "bot": BOT_USERNAME, "emoji": PE_APP.map,
+    chans = [{"id": "@" + g["uname"] if g.get("uname") else str(g["id"]), "n": g["name"]}
+             for g in groups if g["type"] == "channel"]
+    return jres({"ok": True, "groups": groups, "posts": posts, "bot": BOT_USERNAME, "emoji": PE_APP.map, "chans": chans,
                  "status": status, "volume": HAS_VOLUME, "tpl": templates(),
-                 "me": {"owner": uid == OWNER_ID, "refs": me["refs"], "refs_total": me["refs_total"],
+                 "me": {"owner": uid == OWNER_ID, "lang": user_lang(uid), "refs": me["refs"], "refs_total": me["refs_total"],
                         "need": REF_NEED, "pro_until": (me["pro_until"] or 0) * 1000, "notif_seen": me["notif_seen"] * 1000},
                  "notifs": [{**n, "ts": n["ts"] * 1000} for n in notifs],
                  "ah": AH.state(uid) if AH else {"enabled": False}})
@@ -1941,11 +3134,24 @@ def clean_cfg(new, old):
     c["alert"] = bool(new.get("alert", True))
     fo = new.get("force", {})
     lst = []
+    old_links = {x["id"]: x.get("link") for x in (old.get("force") or {}).get("list", [])}
     for x in fo.get("list", [])[:10]:
-        i = str(x.get("id", ""))
+        i = str(x.get("id", "")).strip()
+        if re.fullmatch(r"https?://t\.me/[A-Za-z0-9_]{4,32}/?", i):
+            i = "@" + i.rstrip("/").rsplit("/", 1)[1]
+        item = {"t": "guruh" if x.get("t") == "guruh" else "kanal", "id": i}
         if re.fullmatch(r"@[A-Za-z0-9_]{4,32}", i):
-            lst.append({"t": "guruh" if x.get("t") == "guruh" else "kanal", "id": i})
-    c["force"] = {"on": bool(fo.get("on")), "list": lst, "test": bool(fo.get("test"))}
+            lst.append(item)
+        elif re.fullmatch(r"-100\d{5,}", i):          # yopiq kanal/guruh — bot o'zi taklif havolasi yaratadi
+            item["nm"] = str(x.get("nm", ""))[:60]
+            item["link"] = old_links.get(i) or (str(x.get("link")) if str(x.get("link", "")).startswith("https://t.me/") else None)
+            lst.append(item)
+    seen = set()
+    lst = [x for x in lst if not (x["id"] in seen or seen.add(x["id"]))]
+    c["force"] = {"on": bool(fo.get("on")) and bool(lst), "list": lst, "test": bool(fo.get("test"))}   # kanalsiz yoqilmaydi
+    c["imp_names"] = [str(x).strip()[:60] for x in new.get("imp_names", []) if str(x).strip()][:20]
+    c["imp_ok"] = list(old.get("imp_ok") or [])
+    c["lang"] = old.get("lang", "uz")
     a = new.get("add", {})
     c["add"] = {"on": bool(a.get("on")), "need": max(1, min(20, int(a.get("need") or 3)))}
     j = new.get("join", {})
@@ -1954,7 +3160,7 @@ def clean_cfg(new, old):
                  "mode": j.get("mode") if j.get("mode") in ("all", "check", "manual", "quiz") else "check",
                  "delay": d if d in (0, 1, 5, 60) else 0}
     c["wel"] = {"on": bool(new.get("wel", {}).get("on"))}
-    c["rules"] = str(new.get("rules", ""))[:2000]
+    c["rules"] = old.get("rules", c["rules"])          # qoidalar faqat bot orqali o'zgaradi
     c["svc"] = bool(new.get("svc"))
     return c
 
@@ -1967,6 +3173,12 @@ async def api_save(request, user, body):
     old_c = cfg(gid)
     old = {x["id"] for x in old_c["force"]["list"]}
     c = clean_cfg(body.get("cfg", {}), old_c)
+    for x in c["force"]["list"]:
+        if x["id"].startswith("-100") and not x.get("link"):
+            try:
+                x["link"] = (await bot.create_chat_invite_link(int(x["id"]), name="Yordamchi: majburiy obuna")).invite_link
+            except Exception as e:
+                log.info("taklif havolasi %s: %s", x["id"], e)
     ex("UPDATE groups SET cfg=? WHERE chat_id=?", json.dumps(c, ensure_ascii=False), gid)
     _cfg_cache[gid] = c
     warns = []
@@ -1990,7 +3202,10 @@ async def api_posts(request, user, body):
     gids = set(await my_groups(uid))
     keep = []
     for p in body.get("posts", [])[:50]:
-        d = {"txt": str(p.get("txt", ""))[:3500], "btn": str(p.get("btn", ""))[:300],
+        prev = q1("SELECT owner, data FROM posts WHERE id=?", int(p.get("id") or 0))
+        prev_d = json.loads(prev["data"]) if prev and prev["owner"] == uid else {}
+        d = {"c": prev_d.get("c"), "txt": prev_d.get("txt", "") if not prev_d.get("c") else "",
+             "btn": prev_d.get("btn", ""),
              "every": p.get("every") if p.get("every") in ("1", "3", "6", "12", "day", "week") else "day",
              "time": str(p.get("time") or "")[:5], "groups": [int(x) for x in p.get("groups", []) if int(x) in gids],
              "pin": bool(p.get("pin")), "delPrev": bool(p.get("delPrev")), "on": bool(p.get("on"))}
@@ -2017,6 +3232,15 @@ async def api_action(request, user, body):
         if not r:
             return jres({"ok": False, "error": "Avval saqlang"})
         return jres({"ok": True, "n": await send_post(r)})
+    if a == "lang":
+        lang = body.get("lang") if body.get("lang") in i18n.LANGS else "uz"
+        ex("UPDATE users SET lang=?, lang_set=1 WHERE user_id=?", lang, uid)
+        for gid in await my_groups(uid):              # siz boshqaradigan guruhlarga ham shu til
+            if uid in await admins(gid):
+                c = cfg(gid)
+                c["lang"] = lang
+                save_cfg(gid, c)
+        return jres({"ok": True})
     if a == "notif_seen":
         ex("UPDATE users SET notif_seen=? WHERE user_id=?", time.time(), uid)
         return jres({"ok": True})
@@ -2062,7 +3286,8 @@ async def api_owner_state(request, user, body):
         "pro": n("SELECT COUNT(*) n FROM users WHERE pro_until>?", time.time()),
         "refs": q1("SELECT COALESCE(SUM(refs_total),0) n FROM users")["n"],
         "spam_today": q1("SELECT COALESCE(SUM(spam),0) n FROM stats WHERE day=?", today())["n"],
-        "ah": AH.counts() if AH else {"acc": 0, "run": 0}},
+        "ah": AH.counts() if AH else {"acc": 0, "run": 0},
+        "st_acc": len([x for x in AH.accs(OWNER_ID, alive=True) if x["status"] == "ok"]) if AH else 0},
         "settings": {k: sget(k) for k in DEFAULTS},
 
         "groups": groups, "volume": HAS_VOLUME})
@@ -2085,37 +3310,62 @@ async def api_owner_save(request, user, body):
 _bc_running = False
 
 
-async def broadcast(text, target, report_to):
+async def broadcast(c, target, report_to):
+    """Ega xabari: bot foydalanuvchilariga yoki barcha guruhlarga (premium emoji, rasm, tugmalar bilan)."""
     global _bc_running
     _bc_running = True
     ok = bad = 0
+    kb = kb_of(c.get("btns"))
     try:
         ids = [r["user_id"] for r in q("SELECT user_id FROM users WHERE blocked=0")] if target == "users" else \
               [r["chat_id"] for r in q("SELECT chat_id FROM groups WHERE active=1 AND type='group'")]
-        for cid in ids:
+        for i, cid in enumerate(ids):
             try:
-                await bot.send_message(cid, html.escape(text))
+                await send_content(cid, c, kb)
                 ok += 1
             except Exception as e:
                 bad += 1
                 if target == "users" and "blocked" in str(e).lower():
                     ex("UPDATE users SET blocked=1 WHERE user_id=?", cid)
             await asyncio.sleep(0.05)
-        await bot.send_message(report_to, f"📨 Xabar yuborildi: ✅ {ok} · ❌ {bad}")
+        await bot.send_message(report_to, f"📨 <b>Xabar yuborildi</b>\n✅ Yetib bordi: {ok}\n❌ Bormadi: {bad}"
+                                          f"{chr(10) + '(botni bloklaganlar)' if target == 'users' and bad else ''}")
     finally:
         _bc_running = False
 
 
-@owner_only
-async def api_owner_broadcast(request, user, body):
-    text = str(body.get("text", "")).strip()[:3500]
-    if not text:
-        return jres({"ok": False, "error": "Matn bo'sh"})
-    if _bc_running:
-        return jres({"ok": False, "error": "Oldingi xabar hali yuborilmoqda"})
-    target = "groups" if body.get("target") == "groups" else "users"
-    bg(broadcast(text, target, user["id"]))
-    return jres({"ok": True})
+@need_auth
+async def api_ask(request, user, body):
+    """Web App tugmasi: bot foydalanuvchiga 'xabarni shu yerga yuboring' deb yozadi."""
+    uid, k = user["id"], body.get("k")
+    d = {}
+    if k == "ah":
+        if not AH or not AH.enabled:
+            return jres({"ok": False, "error": "Avto xabar hozir o'chiq"})
+    elif k == "post":
+        d["pid"] = int(body.get("pid") or 0)
+        if not q1("SELECT 1 FROM posts WHERE id=? AND owner=?", d["pid"], uid):
+            return jres({"ok": False, "error": "Avval saqlang"})
+    elif k == "bc":
+        if uid != OWNER_ID:
+            return jres({"ok": False, "error": "forbidden"}, 403)
+        d["target"] = "groups" if body.get("target") == "groups" else "users"
+        _bc_draft[uid] = {"target": d["target"]}
+    elif k == "ahbtn":
+        if not AH or not AH.get_content(uid):
+            return jres({"ok": False, "error": "Avval xabarni botga yuboring"})
+    elif k == "rules":
+        d["gid"] = int(body.get("gid") or 0)
+        if not await can(uid, d["gid"]):
+            return jres({"ok": False, "error": "forbidden"}, 403)
+    elif k == "tpl":
+        if uid != OWNER_ID or body.get("key") not in TPL_LABEL:
+            return jres({"ok": False, "error": "forbidden"}, 403)
+        d["key"] = body["key"]
+    else:
+        return jres({"ok": False, "error": "unknown"}, 400)
+    ok = await ask_start(uid, k, **d)
+    return jres({"ok": ok, "error": None if ok else "Botga yozib bo'lmadi — avval botni oching"})
 
 
 @owner_only
@@ -2159,7 +3409,7 @@ def make_app():
     app.router.add_get("/", index)
     for path, fn in (("state", api_state), ("group", api_group), ("save", api_save), ("posts", api_posts),
                      ("action", api_action), ("owner/js", api_owner_js), ("owner/state", api_owner_state),
-                     ("owner/save", api_owner_save), ("owner/broadcast", api_owner_broadcast),
+                     ("owner/save", api_owner_save), ("ask", api_ask),
                      ("owner/leave", api_owner_leave), ("owner/backup", api_owner_backup)):
         app.router.add_post(f"/api/{path}", fn)
     if AH:
@@ -2190,26 +3440,27 @@ async def main():
     runner = web.AppRunner(make_app())
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
-    await bot.set_my_commands([BotCommand(command="start", description="🛡 Boshqaruv paneli")])
-    await bot.set_my_commands([BotCommand(command="rules", description="📜 Guruh qoidalari"),
-                               BotCommand(command="me", description="👤 Men haqimda (shaxsiy xabarga)"),
-                               BotCommand(command="top", description="🏆 Haftaning eng faollari"),
-                               BotCommand(command="id", description="🆔 Guruh va sizning ID"),
-                               BotCommand(command="stat", description="📊 Guruh statistikasi (adminlar)"),
-                               BotCommand(command="report", description="🚩 Adminlarga shikoyat (javob qilib)"),
-                               BotCommand(command="warn", description="⚠️ Ogohlantirish (adminlar)"),
-                               BotCommand(command="mute", description="🔇 Jim qilish: /mute 1h (adminlar)"),
-                               BotCommand(command="unmute", description="🔊 Ovozini qaytarish (adminlar)"),
-                               BotCommand(command="ban", description="⛔ Chiqarish (adminlar)"),
-                               BotCommand(command="warns", description="⚠️ Ogohlantirishlarim"),
-                               BotCommand(command="del", description="🗑 Xabarni o'chirish (adminlar)"),
-                               BotCommand(command="pin", description="📌 Mahkamlash (adminlar)"),
-                               BotCommand(command="unpin", description="📌 Mahkamdan yechish (adminlar)"),
-                               BotCommand(command="lock", description="🔒 Guruhni yopish: /lock 1h (adminlar)"),
-                               BotCommand(command="unlock", description="🔓 Guruhni ochish (adminlar)")],
-                              scope=BotCommandScopeAllGroupChats())
+    GCMD = [("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
+            ("id", "🆔 Profil va ID"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"),
+            ("warn", "⚠️ Warn (adminlar)"), ("unwarn", "➖ Unwarn (adminlar)"), ("mute", "🔇 Mute: /mute 1h (adminlar)"),
+            ("unmute", "🔊 Unmute (adminlar)"), ("ban", "⛔ Ban (adminlar)"), ("unban", "✅ Unban (adminlar)"),
+            ("del", "🗑 Xabarni o'chirish (adminlar)"), ("pin", "📌 Mahkamlash (adminlar)"),
+            ("unpin", "📌 Mahkamdan yechish (adminlar)"), ("lock", "🔒 Guruhni yopish: /lock 1h (adminlar)"),
+            ("unlock", "🔓 Guruhni ochish (adminlar)")]
+    for lc, lang in ((None, "uz"), ("ru", "ru"), ("en", "en")):
+        try:
+            await bot.set_my_commands([BotCommand(command=c, description=TR.tr(d, lang) if lang != "uz" else d)
+                                       for c, d in GCMD], scope=BotCommandScopeAllGroupChats(), language_code=lc)
+            await bot.set_my_commands([BotCommand(command="start", description=TR.tr("🛡 Boshqaruv paneli", lang)
+                                                  if lang != "uz" else "🛡 Boshqaruv paneli"),
+                                       BotCommand(command="stats", description=TR.tr("📊 Kanal statistikasi", lang)
+                                                  if lang != "uz" else "📊 Kanal statistikasi")], language_code=lc)
+        except Exception as e:
+            log.warning("buyruqlar %s: %s", lang, e)
+    TR.set_extra([sget(x) for x in DEFAULTS if x.startswith(("txt_", "guides_text"))] + list(sget("features") or []))
     try:
         await bot.set_my_commands([BotCommand(command="start", description="🛡 Boshqaruv paneli"),
+                                   BotCommand(command="stats", description="📊 Kanal statistikasi"),
                                    BotCommand(command="emoji", description="💎 Premium emojilar")],
                                   scope=BotCommandScopeChat(chat_id=OWNER_ID))
     except Exception:
@@ -2227,7 +3478,7 @@ async def main():
         pass
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot, allowed_updates=["message", "callback_query", "my_chat_member", "chat_member",
-                                                 "chat_join_request"])
+                                                 "chat_join_request", "inline_query"])
 
 
 logging.getLogger().addHandler(OwnerErrors())

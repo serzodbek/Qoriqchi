@@ -21,6 +21,7 @@ import io
 import json
 import logging
 import re
+import unicodedata
 from pathlib import Path
 
 from aiohttp import web
@@ -28,6 +29,38 @@ from aiogram.client.session.middlewares.base import BaseRequestMiddleware
 from aiogram.types import InlineKeyboardMarkup, MessageEntity, ReplyKeyboardMarkup
 
 log = logging.getLogger("premium")
+
+_TG_EMOJI = re.compile(r'<tg-emoji[^>]*>(.*?)</tg-emoji>', re.S)
+_EMOJI_ERR = ("ENTITY_TEXT_INVALID", "DOCUMENT_INVALID", "CUSTOM_EMOJI", "EMOJI")
+
+
+def is_emoji(s: str) -> bool:
+    """Aynan bitta emojimi (harf, so'z yoki bir nechta emoji emas)."""
+    if not s or len(s) > 12:
+        return False
+    pics, prev, ri = 0, "", 0
+    for c in s:
+        cat = unicodedata.category(c)
+        if 0x1F1E6 <= ord(c) <= 0x1F1FF:           # bayroq = 2 ta harf-belgi juftligi
+            ri += 1
+            if ri % 2 == 1:
+                pics += 1
+        elif cat == "So" or 0x1F000 <= ord(c) <= 0x1FAFF:
+            if not 0x1F3FB <= ord(c) <= 0x1F3FF and prev != "\u200d":
+                pics += 1                       # yangi emoji boshlandi (ZWJ yoki teri rangi emas)
+        elif not (cat in ("Mn", "Me", "Cf", "Sk") or c in "\u200d\ufe0f\u20e3"):
+            return False
+        prev = c
+    return pics == 1                            # aynan BITTA emoji bo'lishi shart
+
+
+def strip_tg_emoji(text):
+    return _TG_EMOJI.sub(lambda m: m.group(1), text) if isinstance(text, str) else text
+
+
+def _is_emoji_error(e: Exception) -> bool:
+    msg = str(e).upper()
+    return any(k in msg for k in _EMOJI_ERR)
 
 
 class PremiumEmoji:
@@ -41,7 +74,8 @@ class PremiumEmoji:
     # ───────── saqlash ─────────
     def load(self):
         try:
-            self.map = json.loads(self.store_path.read_text(encoding="utf-8"))
+            self.map = {k: v for k, v in json.loads(self.store_path.read_text(encoding="utf-8")).items()
+                        if is_emoji(k) and str(v).isdigit()}
         except Exception:
             self.map = {}
         self._compile()
@@ -107,8 +141,10 @@ class PremiumEmoji:
                 cand_start = len(before) - len(cand)
                 in_entity = any(
                     o.offset <= len(before[:cand_start].encode("utf-16-le")) // 2 < o.offset + o.length for o in ents)
-                if not in_entity and not cand.startswith("/") and not re.search(r"[A-Za-z0-9]", cand):
+                if not in_entity and not cand.startswith("/") and is_emoji(cand):
                     key = cand
+            if not is_emoji(key):
+                continue
             self.map[key] = e.custom_emoji_id
             learned.append((key, e.custom_emoji_id))
         if learned:
@@ -149,9 +185,9 @@ class PremiumMiddleware(BaseRequestMiddleware):
         self.pe = pe
 
     async def __call__(self, make_request, bot, method):
-        if not self.pe.map:
-            return await make_request(bot, method)
         try:
+            if not self.pe.map:
+                raise LookupError
             upd = {}
             mode = getattr(method, "parse_mode", None)
             if mode is None or type(mode).__name__ == "Default":       # bot standart parse_mode'i
@@ -177,7 +213,22 @@ class PremiumMiddleware(BaseRequestMiddleware):
                     log.warning("Premium emoji bilan yuborilmadi (%s) — oddiy holda yuboriladi", e)
         except Exception as e:
             log.debug("premium middleware: %s", e)
-        return await make_request(bot, method)
+        try:
+            return await make_request(bot, method)
+        except Exception as e:
+            # Matnning o'zida <tg-emoji> bo'lsa va Telegram uni rad etsa — oddiy emoji bilan qayta yuboramiz
+            if not _is_emoji_error(e):
+                raise
+            upd = {f: strip_tg_emoji(getattr(method, f, None)) for f in ("text", "caption")
+                   if isinstance(getattr(method, f, None), str) and "<tg-emoji" in getattr(method, f)}
+            mk = getattr(method, "reply_markup", None)
+            if mk is not None and hasattr(mk, "inline_keyboard"):
+                upd["reply_markup"] = mk.model_copy(update={"inline_keyboard": [
+                    [b.model_copy(update={"icon_custom_emoji_id": None}) for b in row] for row in mk.inline_keyboard]})
+            if not upd:
+                raise
+            log.warning("Premium emoji rad etildi (%s) — oddiy emoji bilan yuborildi", e)
+            return await make_request(bot, method.model_copy(update=upd))
 
 
 def help_text(pe: PremiumEmoji) -> str:
