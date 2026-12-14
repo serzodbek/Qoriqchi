@@ -186,7 +186,7 @@ DEFAULTS = {
     "bot_name": "Yordamchi",
     "features": ["⚡ Guruhingizni to'liq boshqarish", "🛡 Spam va reklamadan himoya", "📢 Majburiy obuna ulash",
                  "📥 Zayavkalarni avtomatik tasdiqlash", "⏰ Avto xabar yuborish",
-                 "🕵️ Admin nomidan firibgarlik qilganlarni chiqaradi"],
+                 "🕵️ Admin nomidan firibgarlik qilganlarni chiqaradi", "🎭 Klon akkauntlarni aniqlash", "📊 Kanal statistikasi — rasm ko'rinishida", "🌐 To'rt tilda ishlaydi"],
     "txt_force": "⚠️ {ism}, guruhda yozish uchun avval quyidagilarga obuna bo'ling 👇",
     "txt_wel": "👋 Assalomu alaykum, {ism}!\n«{guruh}» guruhiga xush kelibsiz 🎉",
     "txt_join_ok": "✅ {ism}, so'rovingiz qabul qilindi!\n«{guruh}» ga xush kelibsiz 🎉",
@@ -201,6 +201,21 @@ DEFAULTS = {
 def sget(k):
     r = q1("SELECT v FROM settings WHERE k=?", k)
     return json.loads(r["v"]) if r else DEFAULTS.get(k)
+
+
+def _feat_upgrade():
+    """Eski saqlangan «features» ro'yxatiga yangi funksiyalarni bir marta qo'shadi."""
+    if q1("SELECT 1 FROM settings WHERE k='feat_v2'"):
+        return
+    r = q1("SELECT v FROM settings WHERE k='features'")
+    if r:
+        cur = json.loads(r["v"])
+        add = [x for x in DEFAULTS["features"][-3:] if x not in cur]
+        ex("INSERT OR REPLACE INTO settings(k, v) VALUES('features', ?)", json.dumps(cur + add, ensure_ascii=False))
+    ex("INSERT OR REPLACE INTO settings(k, v) VALUES('feat_v2', '1')")
+
+
+_feat_upgrade()
 
 
 def sset(k, v):
@@ -2198,6 +2213,7 @@ def add_kb():
 def start_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [btn("🛡 Boshqaruv paneli", "primary", web_app=WebAppInfo(url=WEBAPP_URL))],
+        [btn("📊 Kanal statistikasi", callback_data="cstl")],
         [btn("🎬 Video qo'llanma", "success", callback_data="vid:0")],
         [btn("➕ Guruhga qo'shish", url=add_link())]])
 
@@ -2443,8 +2459,8 @@ async def ask_start(uid, k, **d):
     elif k == "ahbtn":
         try:
             await bot.send_message(uid, BTN_HELP, reply_markup=cancel_kb())
-        except Exception:
-            return False
+        except Exception as e:
+            raise RuntimeError(str(e)[:150])
         ask_set(uid, k="btn", of="ah", pid=0, replace=True)
         return True
     elif k == "tpl":
@@ -2456,8 +2472,13 @@ async def ask_start(uid, k, **d):
         return False
     try:
         await bot.send_message(uid, txt, reply_markup=cancel_kb())
-    except Exception:
-        return False
+    except Exception as e:
+        log.warning("ask_start %s: %r", k, e)
+        try:                                   # HTML/emoji xatosi bo'lsa — oddiy matn bilan
+            await bot.send_message(uid, re.sub(r"<[^>]+>", "", txt), parse_mode=None, reply_markup=cancel_kb())
+        except Exception as e2:
+            log.warning("ask_start plain %s: %r", k, e2)
+            raise RuntimeError(str(e2)[:150])
     ask_set(uid, k=k, **d)
     return True
 
@@ -3410,8 +3431,14 @@ async def api_ask(request, user, body):
         d["key"] = body["key"]
     else:
         return jres({"ok": False, "error": "unknown"}, 400)
-    ok = await ask_start(uid, k, **d)
-    return jres({"ok": ok, "error": None if ok else "Botga yozib bo'lmadi — avval botni oching"})
+    try:
+        ok = await ask_start(uid, k, **d)
+        err = None if ok else "Noma'lum bo'lim"
+    except Exception as e:
+        ok, err = False, f"Bot yoza olmadi: {e}"
+        log.warning("api_ask %s: %r", k, e)
+        bg(report_error(f"📩 Botga yuborish ({k}) ishlamadi: {html.escape(repr(e))[:300]}"))
+    return jres({"ok": ok, "error": err})
 
 
 @owner_only
