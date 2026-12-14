@@ -157,9 +157,10 @@ class PremiumMiddleware(BaseRequestMiddleware):
             if mode is None or type(mode).__name__ == "Default":       # bot standart parse_mode'i
                 mode = getattr(getattr(bot, "default", None), "parse_mode", None)
             is_html = str(getattr(mode, "value", mode) or "").upper().endswith("HTML")
+            has_mode = "parse_mode" in getattr(type(method), "model_fields", {})   # popup/answerCallback'da HTML yo'q
             for field in ("text", "caption"):
                 val = getattr(method, field, None)
-                if is_html and isinstance(val, str) and not getattr(method, "entities", None) \
+                if has_mode and is_html and isinstance(val, str) and not getattr(method, "entities", None) \
                         and not getattr(method, "caption_entities", None):
                     new = self.pe.html(val)
                     if new != val:

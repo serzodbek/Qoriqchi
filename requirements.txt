@@ -1,2 +1,4 @@
-aiogram>=3.13
+aiogram>=3.20
 aiohttp>=3.9
+telethon>=1.36
+cryptography>=42
