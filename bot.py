@@ -2646,13 +2646,21 @@ async def inline_ah(iq: InlineQuery):
             return await iq.answer([], cache_time=0, is_personal=True)
         kb = InlineKeyboardMarkup(inline_keyboard=[[btn("📊 Kanalim statistikasini olish", "primary",
                                                         url=f"https://t.me/{BOT_USERNAME}?start=stats")]])
-        try:
-            return await iq.answer([InlineQueryResultCachedPhoto(id=f"st{row['id']}", photo_file_id=row["fid"],
-                                                                 caption=row["cap"], parse_mode="HTML", reply_markup=kb)],
-                                   cache_time=0, is_personal=True)
-        except Exception as e:
-            log.warning("inline st: %s", e)
-            return
+        # ichki natijalarga premium middleware yetib bormaydi — emojilarni shu yerda premiumga almashtiramiz
+        for prem in (True, False):
+            cap, mk = row["cap"], kb
+            if prem:
+                try:
+                    cap, mk = (PE_BOT.html(cap), PE_BOT.markup(kb)) if PE_BOT.map else (cap, kb)
+                except Exception:
+                    continue
+            try:
+                return await iq.answer([InlineQueryResultCachedPhoto(id=f"st{row['id']}", photo_file_id=row["fid"],
+                                                                     caption=cap[:1024], parse_mode="HTML", reply_markup=mk)],
+                                       cache_time=0, is_personal=True)
+            except Exception as e:
+                log.warning("inline st (premium=%s): %s", prem, e)
+        return
     if not qtxt.startswith("ah") or not AH:
         return await iq.answer([], cache_time=0, is_personal=True)
     c = AH.get_content(iq.from_user.id)
@@ -2798,6 +2806,38 @@ async def stats_theme(cb: CallbackQuery):
         log.warning("stats theme: %r", e)
 
 
+async def stats_custom_emoji(r):
+    """Premium (custom) emoji reaksiyalar rasmini va asl emojisini olib keladi."""
+    import base64
+    r["rx_img"], r["rx_emo"] = {}, {}
+    ids = [k[3:] for k, _ in sorted(r["rx"].items(), key=lambda kv: -kv[1])[:5] if k.startswith("ce:")]
+    if not ids:
+        return
+    try:
+        sts = await bot.get_custom_emoji_stickers(ids)
+    except Exception as e:
+        log.info("custom emoji: %s", e)
+        return
+    for st in sts:
+        key = f"ce:{st.custom_emoji_id}"
+        r["rx_emo"][key] = st.emoji or "⭐"
+        f = st if not (st.is_animated or st.is_video) else st.thumbnail
+        if not f:
+            continue
+        try:
+            buf = await bot.download(f.file_id)
+            r["rx_img"][key] = base64.b64encode(buf.getvalue()).decode()
+        except Exception as e:
+            log.info("custom emoji yuklanmadi: %s", e)
+
+
+def rx_html(r, key):
+    if not key.startswith("ce:"):
+        return key
+    base = html.escape((r.get("rx_emo") or {}).get(key) or "⭐")
+    return f'<tg-emoji emoji-id="{key[3:]}">{base}</tg-emoji>'
+
+
 async def run_stats(uid, cid):
     if cid in _st_busy:
         return await bot.send_message(uid, "⏳ Bu kanal hozir tekshirilmoqda, biroz kuting.")
@@ -2847,6 +2887,7 @@ async def run_stats(uid, cid):
                 log.info("stats promote: %s", e)
         since = datetime(datetime.now(TZ).year, 1, 1, tzinfo=TZ).timestamp()
         r = await chstats.collect(cl, entity, since, TZ, promoted)
+        await stats_custom_emoji(r)
         gr = r.get("growth") or []
         info = {"title": ch.title or "", "username": ch.username, "subs": subs,
                 "subs_delta": (gr[-1][1] - gr[0][1]) if len(gr) > 1 else None,
@@ -2866,13 +2907,18 @@ async def run_stats(uid, cid):
                + (f" ({'+' if info['subs_delta'] >= 0 else ''}{info['subs_delta']:,})" if info["subs_delta"] is not None else "")
                + f"\n🏅 Daraja: <b>{lvn}</b>"
                + f"\n📝 Postlar: <b>{r['posts']:,}</b>\n👁 Ko'rishlar: <b>{r['views']:,}</b>"
-               + (f"\n{rx[0][0]} Eng sevimli reaksiya: <b>{rx[0][1]:,}</b> marta" if rx else "")
+               + (f"\n{rx_html(r, rx[0][0])} Eng sevimli reaksiya: <b>{rx[0][1]:,}</b> marta" if rx else "")
                + (f"\n🏆 <a href=\"{link}\">Eng ko'p ko'rilgan post</a> — {top[0]:,}" if link else "")
                + f"\n\n🛡 @{BOT_USERNAME} — guruh va kanallaringiz uchun bot").replace(",", " ")
         tok = secrets.token_urlsafe(6)
-        sent = await bot.send_photo(uid, BufferedInputFile(png, "statistika.png"), caption=cap[:1024],
-                                    reply_markup=stats_kb(cid, tok, theme))
-        data = json.dumps({"info": info, "r": {k: r[k] for k in ("posts", "views", "fwd", "react", "month", "top", "rx")}},
+        try:
+            sent = await bot.send_photo(uid, BufferedInputFile(png, "statistika.png"), caption=cap[:1024],
+                                        reply_markup=stats_kb(cid, tok, theme))
+        except Exception:                       # premium emoji o'tmasa — oddiy emoji bilan
+            cap = re.sub(r"<tg-emoji[^>]*>(.*?)</tg-emoji>", r"\1", cap)
+            sent = await bot.send_photo(uid, BufferedInputFile(png, "statistika.png"), caption=cap[:1024],
+                                        reply_markup=stats_kb(cid, tok, theme))
+        data = json.dumps({"info": info, "r": {k: r[k] for k in ("posts", "views", "fwd", "react", "month", "top", "rx", "rx_img", "rx_emo") if k in r}},
                           default=str, ensure_ascii=False)
         ex("INSERT OR REPLACE INTO st_share VALUES(?,?,?,?,?,?,?,?)", tok, uid, sent.photo[-1].file_id, cap[:1024],
            time.time(), cid, data, theme)
