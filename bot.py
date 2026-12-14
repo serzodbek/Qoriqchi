@@ -3432,10 +3432,10 @@ async def api_ask(request, user, body):
     else:
         return jres({"ok": False, "error": "unknown"}, 400)
     try:
-        ok = await ask_start(uid, k, **d)
+        ok = await asyncio.wait_for(ask_start(uid, k, **d), 12)
         err = None if ok else "Noma'lum bo'lim"
     except Exception as e:
-        ok, err = False, f"Bot yoza olmadi: {e}"
+        ok, err = False, f"Bot yoza olmadi: {e!r}"[:200]
         log.warning("api_ask %s: %r", k, e)
         bg(report_error(f"📩 Botga yuborish ({k}) ishlamadi: {html.escape(repr(e))[:300]}"))
     return jres({"ok": ok, "error": err})

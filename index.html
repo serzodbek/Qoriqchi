@@ -846,7 +846,10 @@ const act=async(a,b)=>{ if(DEMO) return {ok:true}; const r=await API("action",{a
 /* ══════ Botga yuborish: xabarlar endi bot chatida tayyorlanadi ══════ */
 async function askBot(k,extra={},demoDone){ hap("light");
   if(DEMO){ sheet(`<div class="askb"><div class="ai">📩</div><h2>Botga o'tildi</h2><p class="hint">Haqiqiy botda ilova yopiladi va bot sizga <b>«xabarni shu yerga yuboring»</b> deb yozadi. Xabarni (rasm, premium emoji bilan) yuborasiz, tugmalarni ham o'sha yerda qo'shasiz.</p><button class="btn" id="aOk">Tushunarli</button></div>`); $("aOk").onclick=()=>{ close(); demoDone&&demoDone(); }; return; }
-  const r=await API("ask",{k,...extra}); if(!r.ok){ hap("error"); toast("❌ "+(r.error||"Xato")); return; }
+  if(askBot.busy) return; askBot.busy=true; toast("⏳ Bot sizga yozmoqda…");
+  const r=await Promise.race([API("ask",{k,...extra}),new Promise(ok=>setTimeout(()=>ok({ok:false,error:"Server javob bermadi (15 soniya). Qayta urinib ko'ring"}),15000))]);
+  askBot.busy=false;
+  if(!r.ok){ hap("error"); toast("❌ "+(r.error||"Xato")); return; }
   hap("success"); toast("📩 Botga o'ting — xabarni o'sha yerga yuboring"); setTimeout(()=>tg.close(),900); }
 const KIND={text:"📝 Matn",photo:"🖼 Rasm",video:"🎬 Video",animation:"🎞 GIF",document:"📎 Fayl",audio:"🎵 Audio",voice:"🎤 Ovozli"};
 function entHTML(text,ents){ text=text||""; const T={bold:["<b>","</b>"],italic:["<i>","</i>"],underline:["<u>","</u>"],strikethrough:["<s>","</s>"],code:["<code>","</code>"],spoiler:['<span class="spo">',"</span>"]};
