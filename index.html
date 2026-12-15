@@ -798,7 +798,9 @@ if(tg){ tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); }
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const N=n=>Number(n||0).toLocaleString("ru-RU");
-const hap=t=>tg?.HapticFeedback?.notificationOccurred?.(t), tick=()=>tg?.HapticFeedback?.selectionChanged?.();
+const hap=t=>{ try{ const H=tg?.HapticFeedback; if(!H) return; /* Telegram noto'g'ri turda xato tashlaydi — shuning uchun ajratamiz */
+    if(["success","error","warning"].includes(t)) H.notificationOccurred(t); else H.impactOccurred(["light","medium","heavy","rigid","soft"].includes(t)?t:"light"); }catch(_){} },
+  tick=()=>{ try{ tg?.HapticFeedback?.selectionChanged?.(); }catch(_){} };
 function toast(t){ const e=$("toast"); e.textContent=t; e.classList.add("on"); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove("on"),2200); }
 const ok=t=>{ hap("success"); toast(t||"✅ Saqlandi"); };
 const CL=[["#60a5fa","#2563eb"],["#a5b4fc","#0891b2"],["#6ee7b7","#059669"],["#fcd34d","#d97706"],["#93c5fd","#2563eb"],["#fda4af","#e11d48"]];
