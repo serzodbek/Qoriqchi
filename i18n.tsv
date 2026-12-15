@@ -487,3 +487,52 @@ Hisobot eskirgan — /stats ni qayta yuboring	Отчёт устарел — от
 Klon akkauntlarni aniqlash	Выявление клонов-аккаунтов	Clone account detection
 Kanal statistikasi — rasm ko'rinishida	Статистика канала — в виде картинки	Channel stats as an image
 To'rt tilda ishlaydi	Работает на 4 языках	Works in 4 languages
+shubhalida rasm yo'q yoki yashirilgan	у подозреваемого нет фото или оно скрыто	suspect has no photo or it is hidden
+himoyalanganda rasm yo'q yoki yashirilgan	у защищаемого нет фото или оно скрыто	protected account has no photo or it is hidden
+ishga tushdi!	запущен!	is up and running!
+Endi guruhingizni qo'riqlayman:	Теперь я защищаю вашу группу:	Now I'm protecting your group:
+Spam va reklamadan himoya	Защита от спама и рекламы	Spam and ad protection
+Klon akkauntlarni aniqlash	Выявление клонов-аккаунтов	Clone account detection
+Zayavkalarni tekshirish	Проверка заявок	Join request checks
+/warn, /mute, /ban buyruqlari	Команды /warn, /mute, /ban	/warn, /mute, /ban commands
+Barcha sozlamalar botning shaxsiy chatida	Все настройки — в личном чате с ботом	All settings are in the bot's private chat
+Salom! Men	Привет! Я	Hi! I'm
+Ishlashim uchun meni	Чтобы я работал, сделайте меня	To make me work, make me an
+qiling va shu huquqlarni bering:	и дайте эти права:	and grant these rights:
+Xabarlarni o'chirish	Удаление сообщений	Delete messages
+A'zolarni cheklash	Ограничение участников	Restrict members
+Havola orqali taklif qilish	Приглашение по ссылке	Invite via link
+Pastdagi tugma bilan bir bosishda admin qilishingiz mumkin.	Кнопкой ниже можно назначить меня админом в одно касание.	Use the button below to make me admin in one tap.
+Admin qilish	Сделать админом	Make admin
+Botga o'tish	Перейти в бота	Open the bot
+Guruhingizni qo'riqlashim uchun meni admin qiling.	Чтобы я защищал вашу группу, сделайте меня админом.	To protect your group, make me an admin.
+Endi guruhingizni qo'riqlayman.	Теперь я защищаю вашу группу.	Now I'm protecting your group.
+Rahmat!	Спасибо!	Thank you!
+ishga tushdi.	запущен.	is now running.
+Endi bu guruh mening himoyamda: spam va reklamani o'chiraman, klon akkauntlarni aniqlayman, yangi a'zolarni kutib olaman.	Теперь эта группа под моей защитой: я удаляю спам и рекламу, выявляю клонов и встречаю новых участников.	This group is now under my protection: I remove spam and ads, detect clone accounts and welcome new members.
+Adminlar uchun:	Для админов:	For admins:
+A'zolar uchun:	Для участников:	For members:
+Sozlamalarni o'zgartirish uchun pastdagi tugmani bosing.	Чтобы изменить настройки, нажмите кнопку ниже.	Tap the button below to change settings.
+Sozlash	Настроить	Settings
+Boshqa guruhga qo'shish	Добавить в другую группу	Add to another group
+Assalomu alaykum! Men	Здравствуйте! Я	Hello! I'm
+— guruhingizning yangi qo'riqchisiman	— новый защитник вашей группы	— your group's new guardian
+Guruhni spam, reklama va soxta akkauntlardan himoya qilaman, yangi a'zolarni kutib olaman va adminlarga yordam beraman.	Я защищаю группу от спама, рекламы и фейковых аккаунтов, встречаю новых участников и помогаю админам.	I protect the group from spam, ads and fake accounts, welcome new members and help admins.
+Ishni boshlashim uchun meni admin qiling — pastdagi tugmani bosing, qolganini o'zim sozlayman.	Чтобы начать работу, сделайте меня админом — нажмите кнопку ниже, остальное я настрою сам.	To get started, make me an admin — tap the button below and I'll set up the rest.
+Ishni boshlashim uchun pastdagi tugmani bosish orqali meni admin qiling.	Чтобы начать работу, сделайте меня админом, нажав кнопку ниже.	To get started, make me an admin by tapping the button below.
+Ishni boshlashim uchun meni admin qiling — pastdagi tugmani bosish orqali meni admin qiling.	Чтобы начать работу, сделайте меня админом — нажмите кнопку ниже, чтобы назначить меня админом.	To get started, make me an admin — tap the button below to make me an admin.
+Ishni boshlashim uchun meni admin qiling — pastdagi tugmani bosish orqali admin qiling	Чтобы начать работу, сделайте меня админом — нажмите кнопку ниже	To get started, make me an admin — tap the button below
+Diqqat:	Внимание:	Note:
+xabarda tugma bo'lgani uchun premium emojilar guruhlarda oddiy emoji bo'lib chiqadi — bu Telegram cheklovi. Premium emoji kerak bo'lsa, tugmalarni olib tashlang.	из-за кнопок премиум-эмодзи в группах станут обычными — это ограничение Telegram. Если нужны премиум-эмодзи, уберите кнопки.	because the message has buttons, premium emoji will appear as regular emoji in groups — this is a Telegram limitation. Remove the buttons if you need premium emoji.
+Support	Поддержка	Support
+Savol, muammo yoki taklifingizni shu yerga yozing	Напишите сюда ваш вопрос, проблему или предложение	Write your question, problem or suggestion here
+Matn, rasm, video yoki ovozli xabar yuborishingiz mumkin	Можно отправить текст, фото, видео или голосовое	You can send text, photos, video or voice messages
+Javobni shu chatda olasiz	Ответ придёт в этот чат	You'll get the answer in this chat
+Xabaringiz supportga yuborildi.	Ваше сообщение отправлено в поддержку.	Your message has been sent to support.
+Javobni shu chatda olasiz.	Ответ придёт в этот чат.	You'll get the answer in this chat.
+Yana yozish	Написать ещё	Write more
+Tugatish	Завершить	Finish
+Support javobi:	Ответ поддержки:	Support reply:
+Javob yozish	Ответить	Reply
+Xabaringizni yozing	Напишите сообщение	Write your message
+Hozir yuborib bo'lmadi, birozdan keyin qayta urinib ko'ring.	Сейчас не удалось отправить, попробуйте позже.	Couldn't send right now, please try again later.

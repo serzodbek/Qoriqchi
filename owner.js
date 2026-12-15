@@ -84,7 +84,7 @@
   }
 
   /* ── Guruhlar ── */
-  const rowG = g => `<div class="lrow" data-g="${g.id}" style="cursor:pointer;${g.active ? "" : "opacity:.45"}">${Q.av(g.name)}<div class="x"><b>${g.type === "channel" ? "📢 " : ""}${esc(g.name)}</b><small>${N(g.mem)} ${g.type === "channel" ? "obunachi" : "a'zo"}${g.active ? "" : " · bot chiqarilgan"}</small></div><time>›</time></div>`;
+  const rowG = g => `<div class="lrow" data-g="${g.id}" style="cursor:pointer;${g.active ? "" : "opacity:.45"}">${Q.av(g.name, "ga", g.ph)}<div class="x"><b>${g.type === "channel" ? "📢 " : ""}${esc(g.name)}</b><small>${N(g.mem)} ${g.type === "channel" ? "obunachi" : "a'zo"}${g.active ? "" : " · bot chiqarilgan"}</small></div><time>›</time></div>`;
   function bindG(box) {
     $(box).querySelectorAll("[data-g]").forEach(r => r.onclick = () => {
       const g = S.groups.find(x => String(x.id) === r.dataset.g); if (!g) return;
