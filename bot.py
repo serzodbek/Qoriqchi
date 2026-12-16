@@ -10,6 +10,7 @@ Domen: Settings → Networking → Generate Domain.  Volume: /data
 
 import asyncio
 import secrets
+import contextvars
 import hashlib
 import hmac
 import html
@@ -139,9 +140,17 @@ CREATE TABLE IF NOT EXISTS sup_msg(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INT
                                    seen INTEGER DEFAULT 0, useen INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS sup_msg_uid ON sup_msg(uid, id);
 CREATE TABLE IF NOT EXISTS catalog(chat_id INTEGER PRIMARY KEY, cat TEXT, descr TEXT, link TEXT, added REAL, uid INTEGER);
+CREATE TABLE IF NOT EXISTS adds_wait(chat_id INTEGER, adder INTEGER, adder_name TEXT, user_id INTEGER, ts REAL,
+                                     PRIMARY KEY(chat_id, user_id));
 CREATE INDEX IF NOT EXISTS logs_chat ON logs(chat_id, ts);
 CREATE INDEX IF NOT EXISTS notifs_chat ON notifs(chat_id, ts);
 """)
+for _t, _c in (("members", "warn_ts REAL"), ("logs", "adm INTEGER"), ("catalog", "st TEXT DEFAULT 'ok'"),
+               ("catalog", "ver INTEGER DEFAULT 0"), ("catalog", "joins INTEGER DEFAULT 0"), ("catalog", "clink TEXT")):
+    try:                                                    # yangi ustunlar: warn vaqti, amalni bajargan admin
+        db.execute(f"ALTER TABLE {_t} ADD COLUMN {_c}")
+    except Exception:
+        pass
 try:                                                        # katalog: a'zolar soni oxirgi yangilangan vaqt
     db.execute("ALTER TABLE catalog ADD COLUMN upd REAL")
 except Exception:
@@ -204,7 +213,7 @@ DEFAULTS = {
     "txt_wel": "👋 Assalomu alaykum, {ism}!\n«{guruh}» guruhiga xush kelibsiz 🎉",
     "txt_join_ok": "✅ {ism}, so'rovingiz qabul qilindi!\n«{guruh}» ga xush kelibsiz 🎉",
     "txt_join_wait": "⏳ {ism}, «{guruh}» ga so'rovingiz adminlarga yuborildi. Tez orada ko'rib chiqiladi.",
-    "txt_captcha": "👋 {ism}, guruhga xush kelibsiz!\nRobot emasligingizni tasdiqlash uchun pastdagi tugmani bosing 👇",
+    "txt_captcha": "👋 {ism}, guruhga xush kelibsiz!\nYozish uchun pastdagi savolga to'g'ri javob bering 👇",
     "txt_quiz": "👋 {ism}, «{guruh}» ga so'rovingiz keldi!\nOdam ekaningizni tasdiqlash uchun savolga javob bering 👇",
     "guides_text": "🎬 <b>Video qo'llanmalar</b>\n\nKerakli bo'limni tanlang — qo'llanma kanalimizda ochiladi 👇",
     "guides": [],
@@ -245,14 +254,17 @@ def default_cfg():
         "spam": {"links": True, "ads": True, "forward": False, "flood": True, "mention": True, "media": False,
                  "chan": True},
         "words": ["kazino", "stavka"],
-        "fake": {"on": True, "nophoto": False, "newacc": True, "arabic": True, "premium": False},
+        "fake": {"on": True, "nophoto": False, "newacc": True, "arabic": True, "premium": False, "days": 7, "act": "kick"},
         "captcha": {"on": False},
         "imp": True, "alert": True,
         "force": {"on": False, "list": [], "test": False},
         "add": {"on": False, "need": 3},
         "join": {"auto": True, "mode": "check", "delay": 0},
         "wel": {"on": True},
-        "rules": "1. Reklama taqiqlanadi\n2. Haqorat taqiqlanadi\n3. Bir-biringizni hurmat qiling",
+        "rules": "",                                   # har bir guruh qoidalarni o'zi yozadi
+        "warn": {"max": 3, "act": "mute1d", "exp": 0},  # nechta warn · chegarada nima · necha kunda o'chadi
+        "flood": {"n": 6, "m": 10},                     # 10 soniyada n ta xabar → m daqiqa mute
+        "night": {"on": False, "from": 23, "to": 7},    # 🌙 tun rejimi (soat)
         "svc": True,
     }
 
@@ -262,6 +274,9 @@ _cfg_cache = {}
 
 def get_group(chat_id):
     return q1("SELECT * FROM groups WHERE chat_id=?", chat_id)
+
+
+OLD_RULES = "1. Reklama taqiqlanadi\n2. Haqorat taqiqlanadi\n3. Bir-biringizni hurmat qiling"
 
 
 def cfg(chat_id):
@@ -275,6 +290,8 @@ def cfg(chat_id):
                     c[k].update(v)
                 else:
                     c[k] = v
+        if (c.get("rules") or "").strip() == OLD_RULES:          # eski standart matn — endi standart yo'q
+            c["rules"] = ""
         _cfg_cache[chat_id] = c
     return c
 
@@ -376,6 +393,7 @@ async def check_right(msg, right):
     if right and not await has_right(msg.chat.id, msg.from_user.id, right):
         await reply_tmp(msg, f"⛔ Sizda bu guruhda <b>«{RIGHT_NAME[right]}»</b> huquqi yo'q.", 20)
         return False
+    ADM.set(msg.from_user.id)
     return True
 
 
@@ -427,9 +445,13 @@ def bg(coro):
     t.add_done_callback(_tasks.discard)
 
 
+ADM = contextvars.ContextVar("adm", default=None)      # amalni bajarayotgan admin (adminlar faolligi uchun)
+ADM_KINDS = ("warn", "unwarn", "mute", "unmute", "ban", "unban", "kick", "del", "pin", "lock", "unlock")
+
+
 def log_add(chat_id, kind, user=None, note="", name=None, uid=None):
-    ex("INSERT INTO logs(chat_id, ts, kind, user_id, name, note) VALUES(?,?,?,?,?,?)", chat_id, time.time(), kind,
-       user.id if user else uid, uname(user) if user else name, note)
+    ex("INSERT INTO logs(chat_id, ts, kind, user_id, name, note, adm) VALUES(?,?,?,?,?,?,?)", chat_id, time.time(), kind,
+       user.id if user else uid, uname(user) if user else name, note, ADM.get() if kind in ADM_KINDS else None)
 
 
 async def notify(chat_id, kind, text, dm=True):
@@ -453,6 +475,9 @@ async def notify(chat_id, kind, text, dm=True):
 
 _notified = {}
 _err_sent = deque(maxlen=20)
+START_TS = time.time()
+_err_ts = deque(maxlen=5000)          # oxirgi xatolar vaqti (bot holati paneli uchun)
+_opens = deque(maxlen=50000)          # Web App ochilishlari vaqti
 _net_err = deque()
 
 
@@ -472,6 +497,7 @@ class OwnerErrors(logging.Handler):
         if record.levelno < logging.ERROR or record.name.startswith(("aiohttp.access",)):
             return
         msg = record.getMessage()
+        _err_ts.append(time.time())
         if "Failed to fetch updates" in msg or "TelegramNetworkError" in msg or "ServerDisconnectedError" in msg:
             # vaqtinchalik tarmoq uzilishi — aiogram o'zi qayta ulanadi; faqat uzoq davom etsa xabar beramiz
             now = time.time()
@@ -549,7 +575,7 @@ async def check_user(chat_id, u):
             bad = True
         if f.get("arabic") and STRANGE.search(uname(u)):
             bad = True
-        is_new = time.time() - acc_created(u.id) < 30 * 86400
+        is_new = time.time() - acc_created(u.id) < f.get("days", 7) * 86400
         if f.get("newacc") and f.get("nophoto"):
             bad = bad or (is_new and not photo)
         elif f.get("newacc"):
@@ -577,7 +603,7 @@ def bad_word(text, words):
 
 
 LINK_RE = re.compile(r"(https?://|www\.|t\.me/|telegram\.me/|\b[a-z0-9-]+\.(com|ru|uz|net|org|me|io)\b)", re.I)
-_flood = defaultdict(lambda: deque(maxlen=6))
+_flood = defaultdict(lambda: deque(maxlen=15))
 _sub_ok = {}
 _warned = {}          # (chat, uid) -> (vaqt, xabar_id)
 _bot_in = {}          # kanal -> (vaqt, bot admin?)
@@ -805,13 +831,14 @@ async def on_member(ev: ChatMemberUpdated):
            "username=excluded.username, premium=excluded.premium",
            chat.id, u.id, uname(u), t, t, u.username, int(bool(u.is_premium)))
         stat_add(chat.id, "members")
+        il = getattr(ev, "invite_link", None)
+        if il and (il.name == CAT_LINK_NAME or q1("SELECT 1 FROM catalog WHERE chat_id=? AND clink=?", chat.id, il.invite_link)):
+            ex("UPDATE catalog SET joins=COALESCE(joins,0)+1 WHERE chat_id=?", chat.id)       # 17: katalogdan keldi
         adder = ev.from_user
         added = adder and adder.id != u.id and not ev.via_join_request and not u.is_bot
         log_add(chat.id, "join", u, note=f"qo'shdi: {uname(adder)}" if added else "")
-        if added:                             # 👥 kim kimni qo'shdi
-            ex("INSERT INTO members(chat_id, user_id, name, joined, adds, seen) VALUES(?,?,?,?,1,?) "
-               "ON CONFLICT(chat_id, user_id) DO UPDATE SET adds=adds+1, name=excluded.name",
-               chat.id, adder.id, uname(adder), t, t)
+        if added:                             # 👥 kim kimni qo'shdi — 1 soat qolsa hisoblanadi (adds_loop)
+            ex("INSERT OR REPLACE INTO adds_wait VALUES(?,?,?,?,?)", chat.id, adder.id, uname(adder), u.id, t)
         # 🚨 ommaviy kirish
         dq = _raid_in[chat.id]
         dq.append(t)
@@ -829,14 +856,25 @@ async def on_member(ev: ChatMemberUpdated):
         # 🧟 soxta akkaunt
         bad, _, _ = await check_user(chat.id, u)
         if bad and not ev.via_join_request:
-            try:
-                await bot.ban_chat_member(chat.id, u.id)
-                await bot.unban_chat_member(chat.id, u.id, only_if_banned=True)
-                cnt_add(chat.id, "fake")
-                log_add(chat.id, "kick", u, note="soxta akkaunt")
-                return
-            except Exception:
-                pass
+            if c["fake"].get("act") == "text" and not u.is_bot:
+                # yumshoq: 24 soat faqat matn yoza oladi (havola oldindan ko'rinishi, media, stiker yo'q)
+                try:
+                    await bot.restrict_chat_member(chat.id, u.id, ChatPermissions(can_send_messages=True),
+                                                   use_independent_chat_permissions=True, until_date=int(time.time()) + 86400)
+                    cnt_add(chat.id, "fake")
+                    log_add(chat.id, "mute", u, note="yangi akkaunt · 24 soat faqat matn")
+                except Exception:
+                    pass
+            else:
+                try:
+                    await bot.ban_chat_member(chat.id, u.id)
+                    await bot.unban_chat_member(chat.id, u.id, only_if_banned=True)
+                    cnt_add(chat.id, "fake")
+                    log_add(chat.id, "kick", u, note="soxta akkaunt")
+                    ex("DELETE FROM adds_wait WHERE chat_id=? AND user_id=?", chat.id, u.id)
+                    return
+                except Exception:
+                    pass
         # 🤖 kapcha
         if c["captcha"].get("on"):
             await captcha_start(chat, u)
@@ -844,6 +882,7 @@ async def on_member(ev: ChatMemberUpdated):
         if c["wel"]["on"]:
             await welcome(chat, u)
     elif was and not now:                     # ➖ chiqdi
+        ex("DELETE FROM adds_wait WHERE chat_id=? AND user_id=?", chat.id, u.id)    # 1 soatga yetmay chiqdi — sanalmaydi
         st = ev.new_chat_member.status
         kind = "ban" if st == ChatMemberStatus.KICKED else "leave"
         if kind == "leave" or (ev.from_user and ev.from_user.id != BOT_ID):
@@ -856,37 +895,80 @@ async def on_member(ev: ChatMemberUpdated):
             bg(notify(chat.id, "alert", f"📉 5 daqiqada <b>{len(dq)} ta</b> a'zo chiqib ketdi."))
 
 
-async def captcha_start(chat, u):
-    await mute(chat.id, u.id, 3600)
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🤖 Men robot emasman",
-                                                                     callback_data=f"cap:{chat.id}:{u.id}")]])
+async def captcha_start(chat, u, tries=0, edit_mid=None):
+    """Yangi a'zoga oson savol: to'g'ri javobgacha yoza olmaydi. 2 marta xato yoki 2 daqiqa — guruhdan chiqariladi."""
+    if not tries:
+        await mute(chat.id, u.id, 3600)
+    q_, opts, ans = make_quiz(u.id, chat_lang(chat.id))
+    rows_ = [[btn(o, callback_data=f"cpq:{chat.id}:{u.id}:{i}") for i, o in enumerate(opts)][k:k + 2]
+             for k in range(0, len(opts), 2)]
+    kb = InlineKeyboardMarkup(inline_keyboard=rows_)
+    txt = (fill(sget("txt_captcha"), u, chat.title) + f"\n\n<b>{html.escape(q_)}</b>"
+           + ("\n\n❗ Xato javob. Oxirgi urinish:" if tries else ""))
     try:
-        m = await bot.send_message(chat.id, fill(sget("txt_captcha"), u, chat.title), reply_markup=kb)
+        if edit_mid:
+            await bot.edit_message_text(txt, chat_id=chat.id, message_id=edit_mid, reply_markup=kb)
+            mid = edit_mid
+        else:
+            mid = (await bot.send_message(chat.id, txt, reply_markup=kb)).message_id
     except Exception:
         return
-    _captcha[(chat.id, u.id)] = m.message_id
-    bg(captcha_timeout(chat.id, u.id, m.message_id))
+    _captcha[(chat.id, u.id)] = (mid, ans, tries)          # ans — to'g'ri variant indeksi
+    if not edit_mid:
+        bg(captcha_timeout(chat.id, u.id, mid))
 
 
-async def captcha_timeout(chat_id, uid, mid, sec=120):
-    await asyncio.sleep(sec)
-    if _captcha.pop((chat_id, uid), None) is None:
-        return
+async def captcha_kick(chat_id, uid, mid):
+    _captcha.pop((chat_id, uid), None)
     try:
         await bot.delete_message(chat_id, mid)
     except Exception:
         pass
-    try:
+    try:                                       # chiqarish (ban emas) — xohlasa qayta kira oladi
         await bot.ban_chat_member(chat_id, uid)
         await bot.unban_chat_member(chat_id, uid, only_if_banned=True)
-        log_add(chat_id, "kick", uid=uid, name=str(uid), note="kapchadan o'tmadi")
-        cnt_add(chat_id, "fake")
     except Exception:
         pass
 
 
+async def captcha_timeout(chat_id, uid, mid, sec=120):
+    await asyncio.sleep(sec)
+    cur = _captcha.get((chat_id, uid))
+    if cur and cur[0] == mid:
+        await captcha_kick(chat_id, uid, mid)
+
+
+@dp.callback_query(F.data.startswith("cpq:"))
+async def captcha_answer(cb: CallbackQuery):
+    _, chat_id, uid, i = cb.data.split(":")
+    chat_id, uid, i = int(chat_id), int(uid), int(i)
+    if cb.from_user.id != uid:
+        return await cb.answer("Bu savol siz uchun emas 🙂", show_alert=True)
+    cur = _captcha.get((chat_id, uid))
+    if not cur:
+        return await cb.answer()
+    mid, ans, tries = cur
+    if i == ans:
+        _captcha.pop((chat_id, uid), None)
+        await unmute(chat_id, uid)
+        await cb.answer("✅ To'g'ri! Endi yozishingiz mumkin.")
+        try:
+            await cb.message.delete()
+        except Exception:
+            pass
+        if cfg(chat_id)["wel"]["on"]:
+            await welcome(cb.message.chat, cb.from_user)
+        return
+    if tries >= 1:
+        await cb.answer("❌ Yana xato. Guruhdan chiqarildingiz — qayta kirib urinib ko'rishingiz mumkin.", show_alert=True)
+        return await captcha_kick(chat_id, uid, mid)
+    await cb.answer("❌ Xato javob. Yana bir urinish bor.", show_alert=True)
+    await captcha_start(cb.message.chat, cb.from_user, tries=1, edit_mid=mid)
+
+
 @dp.callback_query(F.data.startswith("cap:"))
 async def captcha_ok(cb: CallbackQuery):
+    """Eski «Men robot emasman» tugmalari uchun (yangilanishdan oldin yuborilganlar)."""
     _, chat_id, uid = cb.data.split(":")
     chat_id, uid = int(chat_id), int(uid)
     if cb.from_user.id != uid:
@@ -938,7 +1020,7 @@ async def on_service(msg: Message):
 
 @dp.callback_query(F.data.startswith("rules:"))
 async def show_rules(cb: CallbackQuery):
-    r = cfg(int(cb.data.split(":")[1]))["rules"].strip() or "Qoidalar yozilmagan."
+    r = cfg(int(cb.data.split(":")[1]))["rules"].strip() or "Bu guruhda hali qoidalar yozilmagan."
     await cb.answer(r[:190], show_alert=True)
 
 
@@ -1260,19 +1342,30 @@ def tlink(uid, name):
     return f'<a href="tg://user?id={uid}">{html.escape(name or "Foydalanuvchi")}</a>'
 
 
-def warn_bar(w):
-    w = max(0, min(3, w))
-    return "🟥" * w + "⬜" * (3 - w)
+def wmax(chat_id):
+    return cfg(chat_id)["warn"]["max"]
+
+
+def warn_bar(w, m=3):
+    w = max(0, min(m, w))
+    return "🟥" * w + "⬜" * (m - w)
 
 
 def get_warns(chat_id, uid):
-    m = q1("SELECT warns FROM members WHERE chat_id=? AND user_id=?", chat_id, uid)
-    return m["warns"] if m else 0
+    m = q1("SELECT warns, warn_ts FROM members WHERE chat_id=? AND user_id=?", chat_id, uid)
+    if not m:
+        return 0
+    exp = cfg(chat_id)["warn"]["exp"]
+    if m["warns"] and exp and m["warn_ts"] and time.time() - m["warn_ts"] > exp * 86400:
+        ex("UPDATE members SET warns=0 WHERE chat_id=? AND user_id=?", chat_id, uid)   # muddati o'tdi
+        return 0
+    return m["warns"]
 
 
 def set_warns(chat_id, uid, name, w):
-    ex("INSERT INTO members(chat_id, user_id, name, warns, seen) VALUES(?,?,?,?,?) "
-       "ON CONFLICT(chat_id, user_id) DO UPDATE SET warns=excluded.warns", chat_id, uid, name, max(0, w), time.time())
+    ex("INSERT INTO members(chat_id, user_id, name, warns, seen, warn_ts) VALUES(?,?,?,?,?,?) "
+       "ON CONFLICT(chat_id, user_id) DO UPDATE SET warns=excluded.warns, warn_ts=excluded.warn_ts",
+       chat_id, uid, name, max(0, w), time.time(), time.time())
 
 
 def mod_kb(text, data):
@@ -1280,13 +1373,13 @@ def mod_kb(text, data):
 
 
 # ── xabar shablonlari (tugma bosilganda shu xabar o'zgaradi)
-def t_warn(uid, name, w, adm, why=""):
-    return (f"⚠️ <b>Ogohlantirish</b>\n👤 {tlink(uid, name)}  {warn_bar(w)} <b>{w}/3</b>"
+def t_warn(uid, name, w, adm, why="", m=3):
+    return (f"⚠️ <b>Ogohlantirish</b>\n👤 {tlink(uid, name)}  {warn_bar(w, m)} <b>{w}/{m}</b>"
             + (f"\n📝 Sabab: {html.escape(why)}" if why else "") + f"\n👮 Admin: {adm}")
 
 
-def t_unwarn(uid, name, w, adm):
-    return f"➖ <b>Ogohlantirish olib tashlandi</b>\n👤 {tlink(uid, name)}  {warn_bar(w)} <b>{w}/3</b>\n👮 Admin: {adm}"
+def t_unwarn(uid, name, w, adm, m=3):
+    return f"➖ <b>Ogohlantirish olib tashlandi</b>\n👤 {tlink(uid, name)}  {warn_bar(w, m)} <b>{w}/{m}</b>\n👮 Admin: {adm}"
 
 
 def t_mute(uid, name, sec, adm, why=""):
@@ -1396,16 +1489,31 @@ async def cmd_unmute(msg: Message):
 
 
 async def warn_apply(chat_id, uid, name, adm_html, why=""):
-    """Ogohlantirish beradi. 3 ta bo'lsa — 1 kunga mute. (matn, tugma) qaytaradi."""
+    """Ogohlantirish beradi. Chegaraga yetsa — guruh sozlamasidagi jazo. (matn, tugma) qaytaradi."""
+    wc = cfg(chat_id)["warn"]
+    m = wc["max"]
     w = await do_warn(chat_id, uid, name, +1)
-    log_add(chat_id, "warn", uid=uid, name=name, note=f"{w}/3")
-    if w >= 3:
-        set_warns(chat_id, uid, name, 0)
-        await mute(chat_id, uid, 86400)
-        log_add(chat_id, "mute", uid=uid, name=name, note="3 ta ogohlantirish")
-        txt = t_mute(uid, name, 86400, adm_html, "3/3 ogohlantirish")
-        return txt, mod_kb("🔊 Unmute", f"md:unmute:{uid}")
-    return t_warn(uid, name, w, adm_html, why), mod_kb("➖ Unwarn", f"md:unwarn:{uid}")
+    log_add(chat_id, "warn", uid=uid, name=name, note=f"{w}/{m}")
+    if w < m:
+        return t_warn(uid, name, w, adm_html, why, m), mod_kb("➖ Unwarn", f"md:unwarn:{uid}")
+    set_warns(chat_id, uid, name, 0)
+    why_ = f"{m}/{m} ogohlantirish"
+    act = wc["act"]
+    if act in ("mute1d", "mute7d"):
+        sec = 86400 if act == "mute1d" else 7 * 86400
+        await mute(chat_id, uid, sec)
+        log_add(chat_id, "mute", uid=uid, name=name, note=why_)
+        return t_mute(uid, name, sec, adm_html, why_), mod_kb("🔊 Unmute", f"md:unmute:{uid}")
+    try:
+        await bot.ban_chat_member(chat_id, uid)
+        if act == "kick":
+            await bot.unban_chat_member(chat_id, uid, only_if_banned=True)
+    except Exception as e:
+        log.warning("warn jazosi: %s", e)
+    log_add(chat_id, "kick" if act == "kick" else "ban", uid=uid, name=name, note=why_)
+    if act == "kick":
+        return (f"👢 <b>{tlink(uid, name)} guruhdan chiqarildi</b>\n📝 Sabab: {why_}\n👮 Admin: {adm_html}"), None
+    return t_ban(uid, name, adm_html) + f"\n📝 Sabab: {why_}", mod_kb("↩️ Bekor qilish", f"md:unban:{uid}")
 
 
 @dp.message(GROUPS, Command("warn", prefix=CMD_PREFIX))
@@ -1425,8 +1533,8 @@ async def cmd_unwarn(msg: Message):
     if get_warns(msg.chat.id, t.id) <= 0:
         return await reply_tmp(msg, f"👍 {mention(t)} da ogohlantirish yo'q.", 20)
     w = await do_warn(msg.chat.id, t.id, uname(t), -1)
-    log_add(msg.chat.id, "unwarn", t, note=f"{w}/3")
-    await mod_send(msg, t_unwarn(t.id, uname(t), w, who(msg.from_user)), mod_kb("➕ 1 warn", f"md:warn:{t.id}"))
+    log_add(msg.chat.id, "unwarn", t, note=f"{w}/{wmax(msg.chat.id)}")
+    await mod_send(msg, t_unwarn(t.id, uname(t), w, who(msg.from_user), wmax(msg.chat.id)), mod_kb("➕ 1 warn", f"md:warn:{t.id}"))
 
 
 # ── inline tugmalar: faqat kerakli huquqi bor adminlar bosa oladi
@@ -1450,6 +1558,7 @@ async def mod_button(cb: CallbackQuery):
     if right and not await has_right(chat_id, cb.from_user.id, right):
         return await cb.answer(f"⛔ Sizda «{RIGHT_NAME[right]}» huquqi yo'q.", show_alert=True)
     adm = who(cb.from_user)
+    ADM.set(cb.from_user.id)
     name = _name_of(chat_id, arg)
     txt, kb = None, None
     try:
@@ -1457,8 +1566,8 @@ async def mod_button(cb: CallbackQuery):
             if get_warns(chat_id, arg) <= 0:
                 return await cb.answer("Ogohlantirishi qolmagan.", show_alert=True)
             w = await do_warn(chat_id, arg, name, -1)
-            log_add(chat_id, "unwarn", uid=arg, name=name, note=f"{w}/3")
-            txt, kb = t_unwarn(arg, name, w, adm), mod_kb("➕ 1 warn", f"md:warn:{arg}")
+            log_add(chat_id, "unwarn", uid=arg, name=name, note=f"{w}/{wmax(chat_id)}")
+            txt, kb = t_unwarn(arg, name, w, adm, wmax(chat_id)), mod_kb("➕ 1 warn", f"md:warn:{arg}")
         elif act == "warn":
             txt, kb = await warn_apply(chat_id, arg, name, adm)
         elif act == "unmute":
@@ -1522,6 +1631,8 @@ async def cmd_del(msg: Message):
         await msg.reply_to_message.delete()
     except Exception:
         return await reply_tmp(msg, "❗ O'chirib bo'lmadi — botda xabarlarni o'chirish huquqi yo'q.")
+    r_ = msg.reply_to_message
+    log_add(msg.chat.id, "del", r_.from_user if r_.from_user else None, note="xabar o'chirildi")
     await delete(msg, spam=False)
 
 
@@ -1553,6 +1664,8 @@ async def pin_answer(cb: CallbackQuery):
             await bot.pin_chat_message(chat_id, int(mid))
         except Exception:
             return await cb.answer("❗ Botda xabar mahkamlash huquqi yo'q.", show_alert=True)
+        ADM.set(cb.from_user.id)
+        log_add(chat_id, "pin", note="xabar mahkamlandi")
         await cb.answer("📌 Mahkamlandi")
     else:
         await cb.answer("Bekor qilindi")
@@ -1658,6 +1771,69 @@ async def catalog_loop():
         await asyncio.sleep(6 * 3600)
 
 
+async def adds_loop():
+    """1 soat guruhda qolgan qo'shilganlarni qo'shgan odamga hisoblaydi (soxta/darhol chiqqanlar sanalmaydi)."""
+    while True:
+        try:
+            for r in q("SELECT * FROM adds_wait WHERE ts < ? LIMIT 500", time.time() - 3600):
+                ex("INSERT INTO members(chat_id, user_id, name, joined, adds, seen) VALUES(?,?,?,?,1,?) "
+                   "ON CONFLICT(chat_id, user_id) DO UPDATE SET adds=adds+1, name=excluded.name",
+                   r["chat_id"], r["adder"], r["adder_name"], r["ts"], time.time())
+                ex("DELETE FROM adds_wait WHERE chat_id=? AND user_id=?", r["chat_id"], r["user_id"])
+        except Exception as e:
+            log.warning("adds_loop: %r", e)
+        await asyncio.sleep(300)
+
+
+def in_night(h, a, b):
+    return a <= h < b if a < b else (h >= a or h < b)
+
+
+async def night_loop():
+    """🌙 Tun rejimi: belgilangan soatda guruh yopiladi, ertalab ochiladi. Adminlar har doim yoza oladi."""
+    await asyncio.sleep(30)
+    while True:
+        try:
+            h = datetime.now(TZ).hour
+            for g in q("SELECT chat_id FROM groups WHERE active=1 AND type!='channel'"):
+                cid = g["chat_id"]
+                n = cfg(cid).get("night") or {}
+                c = cnt(cid)
+                want = bool(n.get("on")) and in_night(h, n.get("from", 23), n.get("to", 7))
+                if want and not c.get("night"):
+                    if "lock_perm" not in c:
+                        try:
+                            perms = (await bot.get_chat(cid)).permissions
+                            c["lock_perm"] = perms.model_dump(exclude_none=True) if perms else None
+                        except Exception:
+                            c["lock_perm"] = None
+                    try:
+                        await bot.set_chat_permissions(cid, LOCKED, use_independent_chat_permissions=True)
+                    except Exception as e:
+                        log.info("tun rejimi %s: %s", cid, e)
+                        continue
+                    c["night"] = True
+                    ex("UPDATE groups SET cnt=? WHERE chat_id=?", json.dumps(c), cid)
+                    try:
+                        m = await bot.send_message(cid, f"🌙 <b>Guruh tun rejimida</b>\n☀️ Ochilish vaqti: {n.get('to', 7):02d}:00\nXayrli tun!")
+                        del_later(cid, m.message_id, 12 * 3600)
+                    except Exception:
+                        pass
+                elif c.get("night") and not want:
+                    c.pop("night", None)
+                    ex("UPDATE groups SET cnt=? WHERE chat_id=?", json.dumps(c), cid)
+                    if await unlock_chat(cid):
+                        try:
+                            m = await bot.send_message(cid, "☀️ <b>Xayrli tong!</b>\nGuruh ochildi — hamma yoza oladi.")
+                            del_later(cid, m.message_id, 3 * 3600)
+                        except Exception:
+                            pass
+                await asyncio.sleep(0.05)
+        except Exception as e:
+            log.warning("night_loop: %r", e)
+        await asyncio.sleep(60)
+
+
 async def lock_loop():
     """Har 30 soniyada: vaqti kelgan guruhlarni ochadi va vaqti kelgan xabarlarni o'chiradi."""
     while True:
@@ -1677,10 +1853,50 @@ async def lock_loop():
         await asyncio.sleep(30)
 
 
+HELP_TXT = ("📖 <b>{bot} buyruqlari</b>\n\n"
+            "👤 <b>Hamma uchun:</b>\n"
+            "├ /me — men haqimda (xabarlar, warnlar)\n"
+            "├ /top — haftaning eng faollari\n"
+            "├ /id — profil va ID (reply yoki /id @username)\n"
+            "├ /rules — guruh qoidalari\n"
+            "└ /report — adminlarga shikoyat (xabarga reply qilib)\n\n"
+            "👮 <b>Adminlar uchun:</b>\n"
+            "├ /warn · /unwarn — ogohlantirish\n"
+            "├ /mute 1h · /unmute — yozishni cheklash\n"
+            "├ /ban · /unban — guruhdan chiqarish\n"
+            "├ /del — xabarni o'chirish\n"
+            "├ /pin · /unpin — mahkamlash\n"
+            "├ /lock 1h · /unlock — guruhni yopish\n"
+            "└ /stat — guruh statistikasi")
+
+
+@dp.message(GROUPS, Command("help", "yordam", prefix=CMD_PREFIX))
+async def help_cmd(msg: Message):
+    del_later(msg.chat.id, msg.message_id, INFO_TTL)
+    if not once(("help", msg.chat.id), 60):          # guruhda daqiqasiga bir marta
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[[btn("⚙️ Sozlash", "primary", url=f"https://t.me/{BOT_USERNAME}?start=panel")]])
+    try:
+        m = await msg.reply(HELP_TXT.format(bot=html.escape(sget("bot_name"))), reply_markup=kb)
+        del_later(msg.chat.id, m.message_id, INFO_TTL)
+    except Exception as e:
+        log.warning("/help: %s", e)
+
+
 @dp.message(GROUPS, Command("rules", "qoidalar", prefix=CMD_PREFIX))
 async def rules_cmd(msg: Message):
     r = cfg(msg.chat.id)["rules"].strip()
-    await msg.reply("📜 <b>Guruh qoidalari</b>\n\n" + html.escape(r) if r else "Qoidalar hali yozilmagan.")
+    if r:
+        txt = "📜 <b>Guruh qoidalari</b>\n\n" + html.escape(r)
+    else:
+        txt = "📜 Bu guruhda hali qoidalar yozilmagan."
+        if msg.from_user and await has_right(msg.chat.id, msg.from_user.id, "can_change_info"):
+            txt += "\n\n⚙️ Qoidalarni Web App'da yozing: guruh → 📜 Qoidalar."
+    try:
+        m = await msg.reply(txt)
+        del_later(msg.chat.id, m.message_id, INFO_TTL)
+    except Exception:
+        pass
 
 
 # ── 👤 /me — foydalanuvchi haqida ma'lumot (shaxsiy xabarga)
@@ -1713,8 +1929,9 @@ async def me_card(chat_id, u, for_admin=False):
     if rank:
         t.append(f"🏆 Haftalik reyting: <b>{rank}-o'rin</b>")
     t.append(f"👥 Guruhga qo'shgan odamlari: {m['adds'] if m else 0} ta")
-    w = m["warns"] if m else 0
-    t.append(f"⚠️ Ogohlantirishlar: {warn_bar(w)} <b>{w}/3</b>")
+    w = get_warns(chat_id, u.id) if m else 0
+    wm = wmax(chat_id)
+    t.append(f"⚠️ Ogohlantirishlar: {warn_bar(w, wm)} <b>{w}/{wm}</b>")
     t.append(f"🎖 Maqomi: {role}")
     if for_admin:
         t.insert(0, "🔎 <i>Admin so'rovi bo'yicha</i>\n")
@@ -1945,14 +2162,18 @@ async def guard(msg: Message):
         text = msg.text or msg.caption or ""
         ents = (msg.entities or []) + (msg.caption_entities or [])
         if s.get("flood"):
+            fn, fm = c["flood"]["n"], c["flood"]["m"]
             dq = _flood[(chat.id, u.id)]
-            dq.append(time.time())
-            if len(dq) == dq.maxlen and dq[-1] - dq[0] < 10:
+            now_ = time.time()
+            dq.append(now_)
+            while dq and now_ - dq[0] > 10:
+                dq.popleft()
+            if len(dq) >= fn:                   # 10 soniyada fn ta xabar
                 dq.clear()
                 await delete(msg)
-                await mute(chat.id, u.id, 600)
-                log_add(chat.id, "mute", u, note="flood · 10 daqiqa")
-                return await warn(msg, f"🌊 {mention(u)} juda tez yozyapti — 10 daqiqa jim turadi.")
+                await mute(chat.id, u.id, fm * 60)
+                log_add(chat.id, "mute", u, note=f"flood · {dur_txt(fm * 60)}")
+                return await warn(msg, f"🌊 {mention(u)} juda tez yozyapti — {dur_txt(fm * 60)} jim turadi.")
         reason = None
         if s.get("forward") and msg.forward_origin:
             reason = "uzatilgan xabarlar mumkin emas"
@@ -2378,7 +2599,8 @@ def start_text(u):
     return (f"✨ Xush kelibsiz, {html.escape(u.first_name or '')}!\n"
             f"👑 Guruh boshqaruvi — {html.escape(sget('bot_name'))} bot orqali\n\n"
             f"✅ Bot nima qila oladi:\n<blockquote>{feats}</blockquote>\n\n"
-            "💡 Boshlash uchun botni guruhga admin qiling!")
+            "💡 Guruhingiz bo'lsa, botni admin qiling. Guruhsiz ham guruhlar katalogi, kanal statistikasi "
+            "va avto xabardan foydalanishingiz mumkin 👇")
 
 
 async def credit_ref(ref_id, new_user):
@@ -2800,6 +3022,9 @@ async def ask_input(msg: Message):
         if not msg.text:
             return await msg.answer("✏️ Faqat matn yuboring.", reply_markup=cancel_kb())
         if k == "rules":
+            if uid != OWNER_ID and not await has_right(d["gid"], uid, "can_change_info"):
+                _ask.pop(uid, None)
+                return await msg.answer("⛔ Buning uchun «Guruh ma'lumotlarini o'zgartirish» huquqi kerak.")
             c = cfg(d["gid"])
             c["rules"] = msg.text[:2000]
             save_cfg(d["gid"], c)
@@ -3304,7 +3529,28 @@ LOG_TXT = {"join": "kirdi", "leave": "chiqdi", "ban": "chiqarildi", "kick": "chi
            "warn": "warn oldi", "unwarn": "warn olib tashlandi", "clone": "klon bo'lishi mumkin", "lock": "guruhni yopdi"}
 
 
-async def group_view(chat_id):
+def adm_activity(chat_id, days=30):
+    """👮 Adminlar faolligi: oxirgi 30 kunda kim qancha amal bajardi."""
+    rows = q(f"""SELECT adm, kind, COUNT(*) n, MAX(ts) last FROM logs WHERE chat_id=? AND adm IS NOT NULL AND ts>?
+                 GROUP BY adm, kind""", chat_id, time.time() - days * 86400)
+    by = {}
+    for r in rows:
+        a = by.setdefault(r["adm"], {"uid": r["adm"], "tot": 0, "last": 0})
+        a[r["kind"]] = r["n"]
+        a["tot"] += r["n"]
+        a["last"] = max(a["last"], r["last"])
+    out = []
+    for a in sorted(by.values(), key=lambda x: -x["tot"])[:20]:
+        m = q1("SELECT name, username FROM members WHERE chat_id=? AND user_id=?", chat_id, a["uid"])
+        u = q1("SELECT name, username FROM users WHERE user_id=?", a["uid"]) if not m else None
+        a["n"] = (m or u or {"name": None})["name"] or str(a["uid"])
+        a["m"] = int((time.time() - a.pop("last")) // 60)
+        a["ph"] = ph_url("u", a["uid"])
+        out.append(a)
+    return out
+
+
+async def group_view(chat_id, uid=None):
     g = get_group(chat_id)
     c = cfg(chat_id)
     k = json.loads(g["cnt"] or "{}")
@@ -3345,6 +3591,9 @@ async def group_view(chat_id):
                               "m": int((now - r["ts"]) // 60), "photo": bool(r["photo"]), "acc": r["acc"],
                               "ok": bool(r["ok"]), "q": r["qstate"]} for r in pend]},
         "wel": c["wel"], "rules": c["rules"], "svc": c["svc"],
+        "warn": c["warn"], "flood": c["flood"], "night": c["night"],
+        "rights": await my_rights(chat_id, uid) if uid else {"restrict": True, "info": True},
+        "adm_act": adm_activity(chat_id),
         "d": {"members": d["members"], "joins": d["joins"], "spam": d["spam"]},
         "today": {"spam": d["spam"][-1], "new": d["members"][-1], "sub": d["sub"][-1]},
     }
@@ -3391,14 +3640,32 @@ def ah_with_ph(st):
     return st
 
 
+def health():
+    """🩺 Bot holati: ish vaqti, 24 soatdagi xatolar, baza hajmi, Web App ochilishlari."""
+    now = time.time()
+    try:
+        size = DB_PATH.stat().st_size
+    except Exception:
+        size = 0
+    return {"up": int(now - START_TS), "err": sum(1 for t in _err_ts if now - t < 86400),
+            "db": size, "opens": sum(1 for t in _opens if now - t < 86400),
+            "bk": (q1("SELECT v FROM settings WHERE k='last_backup'") or {"v": None})["v"]}
+
+
+def news_get():
+    r = q1("SELECT v FROM settings WHERE k='news'")
+    return json.loads(r["v"]) if r else None
+
+
 @need_auth
 async def api_state(request, user, body):
+    _opens.append(time.time())
     uid = user["id"]
     if not q1("SELECT 1 FROM users WHERE user_id=?", uid):
         ex("INSERT INTO users(user_id, name, username, first_seen) VALUES(?,?,?,?)", uid,
            " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x), user.get("username"), time.time())
     gids = await my_groups(uid)
-    groups = [await group_view(x) for x in gids]
+    groups = [await group_view(x, uid) for x in gids]
     posts = []
     for r in q("SELECT * FROM posts WHERE owner=? ORDER BY id DESC", uid):
         p = json.loads(r["data"])
@@ -3421,7 +3688,9 @@ async def api_state(request, user, body):
                  "status": status, "volume": HAS_VOLUME, "tpl": templates(),
                  "me": {"owner": uid == OWNER_ID, "lang": user_lang(uid), "ph": ph_url("u", uid),
                         "sup_unread": q1("SELECT COUNT(*) n FROM sup_msg WHERE uid=? AND frm='a' AND useen=0", uid)["n"],
-                        "sup_new": q1("SELECT COUNT(*) n FROM sup_msg WHERE frm='u' AND seen=0")["n"] if uid == OWNER_ID else 0, "refs": me["refs"], "refs_total": me["refs_total"],
+                        "sup_new": q1("SELECT COUNT(*) n FROM sup_msg WHERE frm='u' AND seen=0")["n"] if uid == OWNER_ID else 0,
+                        "cat_new": q1("SELECT COUNT(*) n FROM catalog WHERE st='wait'")["n"] if uid == OWNER_ID else 0,
+                        "news": news_get(), "refs": me["refs"], "refs_total": me["refs_total"],
                         "need": REF_NEED, "pro_until": (me["pro_until"] or 0) * 1000, "notif_seen": me["notif_seen"] * 1000},
                  "notifs": [{**n, "ts": n["ts"] * 1000} for n in notifs],
                  "ah": ah_with_ph(AH.state(uid)) if AH else {"enabled": False}})
@@ -3436,7 +3705,7 @@ async def api_group(request, user, body):
     gid = int(body.get("gid", 0))
     if not await can(user["id"], gid):
         return jres({"ok": False, "error": "forbidden"}, 403)
-    return jres({"ok": True, "group": await group_view(gid)})
+    return jres({"ok": True, "group": await group_view(gid, user["id"])})
 
 
 def clean_cfg(new, old):
@@ -3445,7 +3714,21 @@ def clean_cfg(new, old):
     c["spam"] = {k: bool(s.get(k, c["spam"][k])) for k in c["spam"]}
     c["words"] = [str(w).strip().lower()[:40] for w in new.get("words", []) if str(w).strip()][:200]
     f = new.get("fake", {})
-    c["fake"] = {k: bool(f.get(k)) for k in c["fake"]}
+    c["fake"] = {k: bool(f.get(k)) for k in ("on", "nophoto", "newacc", "arabic", "premium")}
+    c["fake"]["days"] = int(f.get("days")) if str(f.get("days")) in ("3", "7", "30") else 7
+    c["fake"]["act"] = f.get("act") if f.get("act") in ("kick", "text") else "kick"
+    w = new.get("warn", {})
+    c["warn"] = {"max": int(w.get("max")) if str(w.get("max")) in ("2", "3", "4", "5") else 3,
+                 "act": w.get("act") if w.get("act") in ("mute1d", "mute7d", "kick", "ban") else "mute1d",
+                 "exp": int(w.get("exp")) if str(w.get("exp")) in ("0", "7", "30") else 0}
+    fl = new.get("flood", {})
+    c["flood"] = {"n": int(fl.get("n")) if str(fl.get("n")) in ("5", "8", "10", "15") else 6,
+                  "m": int(fl.get("m")) if str(fl.get("m")) in ("5", "10", "30", "60") else 10}
+    nt = new.get("night", {})
+    hr = lambda v, d: int(v) if str(v).isdigit() and 0 <= int(v) <= 23 else d
+    c["night"] = {"on": bool(nt.get("on")), "from": hr(nt.get("from"), 23), "to": hr(nt.get("to"), 7)}
+    if c["night"]["from"] == c["night"]["to"]:
+        c["night"]["on"] = False
     c["captcha"] = {"on": bool(new.get("captcha", {}).get("on"))}
     c["imp"] = bool(new.get("imp", True))
     c["alert"] = bool(new.get("alert", True))
@@ -3482,6 +3765,19 @@ def clean_cfg(new, old):
     return c
 
 
+RIGHT_OF = {k: "can_restrict_members" for k in ("spam", "words", "fake", "captcha", "imp", "imp_names", "alert", "warn",
+                                                "flood", "add", "join")}
+RIGHT_OF.update({k: "can_change_info" for k in ("force", "wel", "svc", "night")})
+
+
+async def my_rights(chat_id, uid):
+    """Web App uchun: foydalanuvchining shu guruhdagi huquqlari."""
+    if uid == OWNER_ID:
+        return {"restrict": True, "info": True}
+    return {"restrict": await has_right(chat_id, uid, "can_restrict_members"),
+            "info": await has_right(chat_id, uid, "can_change_info")}
+
+
 @need_auth
 async def api_save(request, user, body):
     gid = int(body.get("gid", 0))
@@ -3490,6 +3786,13 @@ async def api_save(request, user, body):
     old_c = cfg(gid)
     old = {x["id"] for x in old_c["force"]["list"]}
     c = clean_cfg(body.get("cfg", {}), old_c)
+    if user["id"] != OWNER_ID:                 # 🔒 o'zgargan bo'limlar uchun kerakli huquq bormi
+        base = clean_cfg(old_c, old_c)          # bir xil ko'rinishda solishtirish (None ≈ [] va h.k.)
+        need = {RIGHT_OF.get(k) for k in c if c.get(k) != base.get(k)} - {None}
+        lack = [r for r in need if not await has_right(gid, user["id"], r)]
+        if lack:
+            return jres({"ok": False, "error": "🔒 Buning uchun «" + "», «".join(RIGHT_NAME[r] for r in lack)
+                                                + "» huquqi kerak"})
     for x in c["force"]["list"]:
         if x["id"].startswith("-100") and not x.get("link"):
             try:
@@ -3606,7 +3909,9 @@ async def api_owner_state(request, user, body):
         "spam_today": q1("SELECT COALESCE(SUM(spam),0) n FROM stats WHERE day=?", today())["n"],
         "ah": AH.counts() if AH else {"acc": 0, "run": 0},
         "st_acc": len([x for x in AH.accs(OWNER_ID, alive=True) if x["status"] == "ok"]) if AH else 0,
-        "sup_unread": n("SELECT COUNT(*) n FROM sup_msg WHERE frm='u' AND seen=0")},
+        "sup_unread": n("SELECT COUNT(*) n FROM sup_msg WHERE frm='u' AND seen=0"),
+        "cat_wait": n("SELECT COUNT(*) n FROM catalog WHERE st='wait'"),
+        "health": health(), "news": news_get()},
         "settings": {k: sget(k) for k in DEFAULTS},
 
         "groups": groups, "volume": HAS_VOLUME})
@@ -3677,6 +3982,8 @@ async def api_ask(request, user, body):
         d["gid"] = int(body.get("gid") or 0)
         if not await can(uid, d["gid"]):
             return jres({"ok": False, "error": "forbidden"}, 403)
+        if uid != OWNER_ID and not await has_right(d["gid"], uid, "can_change_info"):
+            return jres({"ok": False, "error": "Buning uchun «Guruh ma'lumotlarini o'zgartirish» huquqi kerak"})
     elif k == "sup":
         pass
     elif k == "tpl":
@@ -3695,22 +4002,53 @@ async def api_ask(request, user, body):
     return jres({"ok": ok, "error": err})
 
 
-@owner_only
-async def api_owner_backup(request, user, body):
-    """📦 Bazaning nusxasini egaga fayl qilib yuboradi."""
+async def send_backup(auto=False):
+    """📦 Bazaning nusxasi (siqilgan) egaga fayl bo'lib boradi. Xato bo'lsa — matnini qaytaradi."""
+    import gzip
+    import shutil
     from aiogram.types import FSInputFile
-    path = DATA_DIR / f"zaxira-{today()}.db"
+    raw = DATA_DIR / f"zaxira-{today()}.db"
+    gz = DATA_DIR / f"zaxira-{today()}.db.gz"
     try:
-        dst = sqlite3.connect(path)
+        dst = sqlite3.connect(raw)
         db.backup(dst)
         dst.close()
-        await bot.send_document(OWNER_ID, FSInputFile(path), caption=f"📦 Zaxira nusxa · {today()}\n"
-                                f"Guruhlar, sozlamalar va foydalanuvchilar shu faylda.")
+        with open(raw, "rb") as fi, gzip.open(gz, "wb", compresslevel=6) as fo:
+            shutil.copyfileobj(fi, fo)
+        mb = gz.stat().st_size / 1048576
+        if mb > 49:
+            return f"Zaxira juda katta ({mb:.0f} MB) — Telegram 50 MB dan kattasini qabul qilmaydi"
+        await bot.send_document(OWNER_ID, FSInputFile(gz), disable_notification=auto,
+                                caption=f"📦 {'Kunlik ' if auto else ''}zaxira · {today()} · {mb:.1f} MB\n"
+                                        f"Guruhlar, sozlamalar, Support va katalog shu faylda.")
+        ex("INSERT OR REPLACE INTO settings(k, v) VALUES('last_backup', ?)", str(int(time.time())))
+        return None
     except Exception as e:
-        return jres({"ok": False, "error": str(e)[:200]})
+        return str(e)[:200]
     finally:
-        path.unlink(missing_ok=True)
-    return jres({"ok": True})
+        raw.unlink(missing_ok=True)
+        gz.unlink(missing_ok=True)
+
+
+async def backup_loop():
+    """Har kuni 04:00 da (Toshkent/Samarqand vaqti) avtomatik zaxira."""
+    while True:
+        now = datetime.now(TZ)
+        nxt = now.replace(hour=4, minute=0, second=0, microsecond=0)
+        if nxt <= now:
+            nxt += timedelta(days=1)
+        await asyncio.sleep((nxt - now).total_seconds())
+        err = await send_backup(auto=True)
+        if err:
+            await report_error(f"📦 Kunlik zaxira yuborilmadi: {html.escape(err)}")
+        await asyncio.sleep(60)
+
+
+@owner_only
+async def api_owner_backup(request, user, body):
+    """📦 Bazaning nusxasini egaga fayl qilib yuboradi (qo'lda)."""
+    err = await send_backup()
+    return jres({"ok": not err, "error": err})
 
 
 @owner_only
@@ -3882,9 +4220,36 @@ CATS = ["Ta'lim", "IT va texnologiya", "Biznes", "Savdo va e'lonlar", "Yangilikl
         "Din", "Sog'liq", "Hudud", "Boshqa"]
 
 
-def cat_view(r):
-    return {"id": r["chat_id"], "name": r["title"], "mem": r["mem"] or 0, "type": r["type"], "cat": r["cat"],
-            "d": r["descr"], "link": r["link"], "ph": ph_url("c", r["chat_id"]), "added": int(r["added"] * 1000)}
+def cat_level(chat_id):
+    """Faollik: oxirgi 2 haftadagi xabarlar soni bo'yicha."""
+    wk = [week_key(), week_key(1)]
+    n_ = q1("SELECT COALESCE(SUM(cnt),0) n FROM activity WHERE chat_id=? AND week IN (?,?)", chat_id, *wk)["n"]
+    return n_, ("🔥 Juda faol" if n_ >= 1000 else "⚡ Faol" if n_ >= 200 else "🙂 O'rtacha" if n_ >= 30 else "😴 Sokin")
+
+
+def cat_view(r, full=False, mine=False):
+    v = {"id": r["chat_id"], "name": r["title"], "mem": r["mem"] or 0, "type": r["type"], "cat": r["cat"],
+         "d": r["descr"], "link": r["clink"] or r["link"], "ph": ph_url("c", r["chat_id"]),
+         "added": int(r["added"] * 1000), "ver": bool(r["ver"]), "st": r["st"] or "ok"}
+    if mine:
+        v["joins"] = r["joins"] or 0
+    if full:
+        msgs, lvl = cat_level(r["chat_id"])
+        v.update({"grow": sum(series(r["chat_id"], "members", 30)), "msgs": msgs, "lvl": lvl,
+                  "rules": (cfg(r["chat_id"]).get("rules") or "").strip()[:1500]})
+    return v
+
+
+async def cat_track_link(gid):
+    """17: katalog uchun alohida taklif havolasi — kim katalogdan kelganini sanash uchun."""
+    try:
+        return (await bot.create_chat_invite_link(gid, name=CAT_LINK_NAME)).invite_link
+    except Exception as e:
+        log.info("katalog havolasi %s: %s", gid, e)
+        return None
+
+
+CAT_LINK_NAME = "Yordamchi: katalog"
 
 
 @need_auth
@@ -3925,13 +4290,64 @@ async def api_cat(request, user, body):
                     link = (await bot.create_chat_invite_link(gid, name="Yordamchi: katalog")).invite_link
                 except Exception:
                     return jres({"ok": False, "error": "Botga «Havola orqali taklif qilish» huquqini bering"})
-        ex("INSERT OR REPLACE INTO catalog(chat_id, cat, descr, link, added, uid, upd) VALUES(?,?,?,?,?,?,?)",
-           gid, c, d, link, time.time(), uid, time.time())
-        return jres({"ok": True})
+        old_row = q1("SELECT * FROM catalog WHERE chat_id=?", gid)
+        clink = old_row["clink"] if old_row and old_row["clink"] else None
+        if link and not clink:                  # ochiq guruh yoki egasi ruxsat bergan maxfiy guruh
+            clink = await cat_track_link(gid)
+        st = "ok" if uid == OWNER_ID else "wait"   # 2: hamma qo'shilgan/o'zgargan guruh egasining tasdig'idan o'tadi
+        ex("""INSERT INTO catalog(chat_id, cat, descr, link, added, uid, upd, st, ver, joins, clink) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+              ON CONFLICT(chat_id) DO UPDATE SET cat=excluded.cat, descr=excluded.descr, link=excluded.link, uid=excluded.uid,
+              upd=excluded.upd, st=excluded.st, clink=excluded.clink""",
+           gid, c, d, link, time.time(), uid, time.time(), st, 0, 0, clink if link else None)
+        return jres({"ok": True, "st": st})
+    mine = await my_groups(uid) if body.get("mine") or act == "one" else []
+    if act == "one":                          # 16: guruh sahifasi
+        try:
+            gid = int(body.get("gid"))
+        except (TypeError, ValueError):
+            return jres({"ok": False, "error": "gid"})
+        r = q1("""SELECT c.*, g.title, g.mem, g.type FROM catalog c JOIN groups g ON g.chat_id=c.chat_id
+                  WHERE c.chat_id=? AND g.active=1""", gid)
+        if not r or ((r["st"] or "ok") != "ok" and gid not in mine and uid != OWNER_ID):
+            return jres({"ok": False, "error": "Topilmadi"})
+        return jres({"ok": True, "item": cat_view(r, full=True, mine=gid in mine or uid == OWNER_ID)})
     rows = q("""SELECT c.*, g.title, g.mem, g.type FROM catalog c JOIN groups g ON g.chat_id=c.chat_id
-                WHERE g.active=1 ORDER BY g.mem DESC LIMIT 500""")
-    mine = await my_groups(uid) if body.get("mine") else []
-    return jres({"ok": True, "cats": CATS, "items": [cat_view(r) for r in rows], "mine": mine})
+                WHERE g.active=1 ORDER BY c.ver DESC, g.mem DESC LIMIT 600""")
+    items = [cat_view(r, mine=r["chat_id"] in mine) for r in rows
+             if (r["st"] or "ok") == "ok" or r["chat_id"] in mine]
+    return jres({"ok": True, "cats": CATS, "items": items[:500], "mine": mine})
+
+
+@owner_only
+async def api_owner_news(request, user, body):
+    text = str(body.get("text") or "").strip()[:1500]
+    if not text:
+        ex("DELETE FROM settings WHERE k='news'")
+        return jres({"ok": True, "news": None})
+    n = {"id": int(time.time()), "text": text}
+    ex("INSERT OR REPLACE INTO settings(k, v) VALUES('news', ?)", json.dumps(n, ensure_ascii=False))
+    return jres({"ok": True, "news": n})
+
+
+@owner_only
+async def api_owner_cat(request, user, body):
+    act = body.get("act")
+    if act in ("ok", "no", "ver", "unver", "del"):
+        try:
+            gid = int(body.get("gid"))
+        except (TypeError, ValueError):
+            return jres({"ok": False, "error": "gid"})
+        if act == "del":
+            ex("DELETE FROM catalog WHERE chat_id=?", gid)
+        elif act in ("ok", "no"):
+            ex("UPDATE catalog SET st=? WHERE chat_id=?", act, gid)
+        else:
+            ex("UPDATE catalog SET ver=?, st='ok' WHERE chat_id=?" if act == "ver" else "UPDATE catalog SET ver=? WHERE chat_id=?",
+               1 if act == "ver" else 0, gid)
+    rows = q("""SELECT c.*, g.title, g.mem, g.type FROM catalog c LEFT JOIN groups g ON g.chat_id=c.chat_id
+                ORDER BY CASE c.st WHEN 'wait' THEN 0 WHEN 'ok' THEN 1 ELSE 2 END, c.ver DESC, g.mem DESC LIMIT 500""")
+    return jres({"ok": True, "items": [{**cat_view({**dict(r), "title": r["title"] or str(r["chat_id"])}, mine=True),
+                                        "by": r["uid"]} for r in rows]})
 
 
 def make_app():
@@ -3941,7 +4357,8 @@ def make_app():
                      ("action", api_action), ("owner/js", api_owner_js), ("owner/state", api_owner_state),
                      ("owner/save", api_owner_save), ("ask", api_ask),
                      ("owner/leave", api_owner_leave), ("owner/backup", api_owner_backup),
-                     ("sup", api_sup), ("owner/sup", api_owner_sup), ("cat", api_cat)):
+                     ("sup", api_sup), ("owner/sup", api_owner_sup), ("cat", api_cat),
+                     ("owner/cat", api_owner_cat), ("owner/news", api_owner_news)):
         app.router.add_post(f"/api/{path}", fn)
     if AH:
         AH.routes(app, need_auth, jres)
@@ -3973,7 +4390,7 @@ async def main():
     runner = web.AppRunner(make_app())
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
-    GCMD = [("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
+    GCMD = [("help", "📖 Barcha buyruqlar"), ("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
             ("id", "🆔 Profil va ID"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"),
             ("warn", "⚠️ Warn (adminlar)"), ("unwarn", "➖ Unwarn (adminlar)"), ("mute", "🔇 Mute: /mute 1h (adminlar)"),
             ("unmute", "🔊 Unmute (adminlar)"), ("ban", "⛔ Ban (adminlar)"), ("unban", "✅ Unban (adminlar)"),
@@ -4002,6 +4419,9 @@ async def main():
     bg(post_loop())
     bg(lock_loop())
     bg(catalog_loop())
+    bg(adds_loop())
+    bg(backup_loop())
+    bg(night_loop())
     if AH and AH.enabled:
         bg(AH.loop())
     log.info("✅ @%s ishga tushdi | %s", BOT_USERNAME, WEBAPP_URL)

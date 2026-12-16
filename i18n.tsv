@@ -547,3 +547,40 @@ Uning xabariga reply qilib /id yozing.	Ответьте на его сообще
 Shubhali	Подозрительный	Suspect
 Admin	Админ	Admin
 Asl	Оригинал	Original
+buyruqlari	— команды	commands
+Hamma uchun:	Для всех:	For everyone:
+men haqimda (xabarlar, warnlar)	обо мне (сообщения, варны)	about me (messages, warns)
+haftaning eng faollari	самые активные за неделю	most active this week
+profil va ID (reply yoki /id @username)	профиль и ID (ответом или /id @username)	profile and ID (reply or /id @username)
+guruh qoidalari	правила группы	group rules
+adminlarga shikoyat (xabarga reply qilib)	жалоба админам (ответом на сообщение)	report to admins (reply to a message)
+Adminlar uchun:	Для админов:	For admins:
+ogohlantirish	предупреждение	warning
+yozishni cheklash	ограничить сообщения	restrict writing
+guruhdan chiqarish	удалить из группы	remove from group
+xabarni o'chirish	удалить сообщение	delete a message
+mahkamlash	закрепить	pin
+guruhni yopish	закрыть группу	close the group
+guruh statistikasi	статистика группы	group statistics
+Sozlash	Настроить	Settings
+Barcha buyruqlar	Все команды	All commands
+Bu guruhda hali qoidalar yozilmagan.	В этой группе ещё нет правил.	This group has no rules yet.
+Qoidalarni Web App'da yozing: guruh → 📜 Qoidalar.	Напишите правила в Web App: группа → 📜 Правила.	Write the rules in the Web App: group → 📜 Rules.
+Buning uchun «Guruh ma'lumotlarini o'zgartirish» huquqi kerak	Для этого нужно право «Изменение профиля группы»	This requires the “Change group info” right
+Guruh tun rejimida	Группа в ночном режиме	The group is in night mode
+da ochiladi. Xayrli tun!	откроется. Спокойной ночи!	it opens. Good night!
+Xayrli tong!	Доброе утро!	Good morning!
+Guruh ochildi — hamma yoza oladi.	Группа открыта — все могут писать.	The group is open — everyone can write.
+Yozish uchun pastdagi savolga to'g'ri javob bering	Чтобы писать, ответьте правильно на вопрос ниже	Answer the question below correctly to write
+Xato javob. Oxirgi urinish:	Неверно. Последняя попытка:	Wrong answer. Last try:
+To'g'ri! Endi yozishingiz mumkin.	Верно! Теперь вы можете писать.	Correct! You can write now.
+Yana xato. Guruhdan chiqarildingiz — qayta kirib urinib ko'rishingiz mumkin.	Снова неверно. Вы удалены из группы — можете зайти снова и попробовать ещё раз.	Wrong again. You were removed — you can rejoin and try again.
+Xato javob. Yana bir urinish bor.	Неверно. Есть ещё одна попытка.	Wrong answer. One more try.
+Bu savol siz uchun emas 🙂	Этот вопрос не для вас 🙂	This question isn't for you 🙂
+juda tez yozyapti —	пишет слишком быстро —	is writing too fast —
+jim turadi.	без права писать.	muted.
+guruhdan chiqarildi	удалён из группы	removed from the group
+ogohlantirish	предупреждение	warnings
+Ochilish vaqti:	Откроется в:	Opens at:
+Xayrli tun!	Спокойной ночи!	Good night!
+Guruhingiz bo'lsa, botni admin qiling. Guruhsiz ham guruhlar katalogi, kanal statistikasi va avto xabardan foydalanishingiz mumkin	Если у вас есть группа, сделайте бота админом. Даже без группы доступны каталог групп, статистика канала и авторассылка	If you have a group, make the bot an admin. Even without a group you can use the group catalog, channel stats and auto-posting

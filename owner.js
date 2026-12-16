@@ -4,7 +4,7 @@
   const Q = window.QR, { $, esc, N } = Q;
   const DEMO_STATE = {
     stats: { users: 1842, users_today: 37, blocked: 64, groups: 126, channels: 18, members: 284310, pro: 23, refs: 412,
-             spam_today: 958, ah: { acc: 41, run: 17 }, st_acc: 2, sup_unread: 1 },
+             spam_today: 958, ah: { acc: 41, run: 17 }, st_acc: 2, sup_unread: 1, cat_wait: 1, health: { up: 302400, err: 3, db: 4823449, opens: 214, bk: String(Math.floor(Date.now() / 1000) - 7200) }, news: null },
     settings: { bot_name: "Yordamchi", guides_text: "🎬 <b>Video qo'llanmalar</b>\n\nKerakli bo'limni tanlang — qo'llanma kanalimizda ochiladi 👇",
       guides: [{ t: "🛡 Himoyani sozlash", u: "https://t.me/Yordamchi_qollanma/2" }, { t: "📢 Majburiy obuna ulash", u: "https://t.me/Yordamchi_qollanma/3" },
                { t: "📥 Zayavkalarni qabul qilish", u: "https://t.me/Yordamchi_qollanma/4" }], features: ["⚡ Guruhingizni to'liq boshqarish", "🛡 Spam va reklamadan himoya",
@@ -36,8 +36,11 @@
       <section class="page" id="ownMsg"><h1 class="h1">Xabar yuborish</h1><p class="lead">Botda tayyorlanadi — rasm, premium emoji, tugmalar bilan</p><div id="owM"></div></section>
       <section class="page" id="ownGr"><h1 class="h1">Guruhlar</h1><p class="lead">Bot qo'shilgan guruh va kanallar</p><div id="owG"></div></section>
       <section class="page" id="ownSet"><h1 class="h1">Sozlamalar</h1><p class="lead">/start, bot xabarlari va qo'llanmalar</p><div id="owS"></div></section>
+      <section class="page sub" id="ownCat"><div class="ph"><button class="back" id="ocBack">‹</button><div><h1>🗂 Katalog</h1><p>Tasdiqlash va ✔ belgi berish</p></div></div>
+        <div class="catf" id="ocF"></div><div class="card" style="padding:2px 14px" id="ocL"></div></section>
       <section class="page sub" id="ownSup"><div class="ph"><button class="back" id="osBack">‹</button><div><h1 id="osH">🎧 Support</h1><p id="osP">Foydalanuvchilar savollari</p></div></div>
         <div id="osL"></div><div class="qrow" id="osQ"></div><div class="supc" id="osC"><label class="att" aria-label="Rasm">📎<input type="file" accept="image/*" id="osF" hidden></label><textarea id="osT" rows="1" maxlength="2000" placeholder="Javob yozing…"></textarea><button id="osS" aria-label="Yuborish">➤</button></div></section>`);
+    $("ocBack").onclick = () => Q.go("own");
     $("osBack").onclick = () => { if (curU) { curU = null; drawSup(); } else Q.go("own"); };
     Q.supBind($("osT"), $("osS"), supSend, $("osF"));
     document.querySelector("nav").insertAdjacentHTML("beforeend", `<div class="n" id="navO">
@@ -60,6 +63,9 @@
       </div>
       <div class="sec">Tezkor amallar</div>
       <button class="bcard" data-to="ownMsg"><div class="ic i2">📨</div><div class="x"><b>Xabar yuborish</b><small>Foydalanuvchilarga yoki barcha guruhlarga</small></div><span class="chev">›</span></button>
+      ${s.health ? healthCard(s.health) : ""}
+      <button class="bcard" id="owNews"><div class="ic i4">🆕</div><div class="x"><b>Nima yangi</b><small>${s.news ? "Faol: " + esc(s.news.text.slice(0, 40)) + (s.news.text.length > 40 ? "…" : "") : "Foydalanuvchilarga yangilik oynasi"}</small></div><span class="chev">›</span></button>
+      <button class="bcard" data-to="ownCat"><div class="ic i3">🗂</div><div class="x"><b>Katalog</b><small>${s.cat_wait ? `${N(s.cat_wait)} ta guruh tasdiq kutmoqda` : "Tasdiqlash va ✔ belgi berish"}</small></div>${s.cat_wait ? `<span class="n" style="color:var(--bad)">${N(s.cat_wait)}</span>` : `<span class="chev">›</span>`}</button>
       <button class="bcard" data-to="ownSup"><div class="ic i6">🎧</div><div class="x"><b>Support</b><small>${s.sup_unread ? `${N(s.sup_unread)} ta yangi xabar` : "Foydalanuvchilar savollari"}</small></div>${s.sup_unread ? `<span class="n" style="color:var(--bad)">${N(s.sup_unread)}</span>` : `<span class="chev">›</span>`}</button>
       <button class="bcard" data-to="ownSet"><div class="ic i5">✏️</div><div class="x"><b>Bot matnlari</b><small>/start, kutib olish, zayavka xabarlari</small></div><span class="chev">›</span></button>
       <button class="bcard" id="oSt"><div class="ic i4">📊</div><div class="x"><b>/stats akkauntlari</b><small>${s.st_acc ? `${s.st_acc} ta texnik akkaunt ishlayapti` : "Ulanmagan — Avto xabar → Akkaunt bo'limida ulang"}</small></div><span class="n" style="color:${s.st_acc ? "var(--ok)" : "var(--bad)"}">${s.st_acc || 0}/3</span></button>
@@ -67,6 +73,7 @@
       <div class="sec">Eng katta guruhlar <a data-to="ownGr">hammasi</a></div>
       <div class="card" style="padding:6px 16px">${act.slice().sort((a, b) => b.mem - a.mem).slice(0, 5).map(rowG).join("") || `<p class="hint" style="padding:12px 0">Hali guruh yo'q</p>`}</div>`;
     $("owB").querySelectorAll("[data-to]").forEach(b => b.onclick = () => Q.go(b.dataset.to));
+    if ($("owNews")) $("owNews").onclick = newsEdit;
     $("oSt").onclick = () => Q.go("ahAcc");
     $("oBak").onclick = async () => { if (Q.DEMO) return Q.ok("📦 Zaxira nusxa botga yuborildi"); const r = await Q.API("owner/backup", {}); r.ok ? Q.ok("📦 Zaxira nusxa botga yuborildi") : Q.toast("❌ " + (r.error || "Xato")); };
     bindG("owB");
@@ -169,6 +176,62 @@
     };
   }
 
+  /* ── 🩺 Bot holati ── */
+  const upTxt = sec => sec < 3600 ? Math.floor(sec / 60) + " daq" : sec < 86400 ? Math.floor(sec / 3600) + " soat" : Math.floor(sec / 86400) + " kun " + Math.floor(sec % 86400 / 3600) + " soat";
+  const mbTxt = b => b < 1048576 ? (b / 1024).toFixed(0) + " KB" : (b / 1048576).toFixed(1) + " MB";
+  function healthCard(h) {
+    const bad = h.err >= 20;
+    const bk = h.bk ? Math.floor((Date.now() / 1000 - +h.bk) / 3600) : null;
+    return `<div class="card" style="margin-bottom:10px"><h3 style="margin:0 0 10px">🩺 Bot holati <span style="font-size:12px;font-weight:600;padding:3px 8px;border-radius:99px;margin-left:6px;background:${bad ? "rgba(239,68,68,.16)" : "rgba(34,197,94,.16)"};color:${bad ? "#ef4444" : "#22c55e"}">${bad ? "⚠️ Xatolar ko'p" : "✅ Yaxshi"}</span></h3>
+      <div class="cg-st" style="grid-template-columns:repeat(2,1fr)"><div><b>${upTxt(h.up)}</b><span>uzluksiz ishlayapti</span></div><div><b style="color:${bad ? "#ef4444" : "inherit"}">${N(h.err)}</b><span>xato · 24 soat</span></div>
+        <div><b>${mbTxt(h.db)}</b><span>baza hajmi</span></div><div><b>${N(h.opens)}</b><span>Web App ochildi · 24 soat</span></div></div>
+      <p class="hint" style="margin:6px 2px 0">📦 Oxirgi zaxira: ${bk == null ? "hali yo'q — har kuni 04:00 da keladi" : bk < 1 ? "1 soat ichida" : bk + " soat oldin"}</p></div>`;
+  }
+  function newsEdit() {
+    const cur = (S && S.stats && S.stats.news) ? S.stats.news.text : "";
+    Q.sheet(`<h2 style="margin:0 0 4px">🆕 Nima yangi</h2><p class="hint">Har bir foydalanuvchiga Web App'ni ochganda bir marta chiqadi. Bo'sh qoldirsangiz — o'chadi.</p>
+      <textarea class="fld" id="nwT" rows="7" maxlength="1500" placeholder="Masalan:&#10;🗂 Guruhlar katalogi qo'shildi!&#10;🎧 Support endi Web App ichida.">${esc(cur)}</textarea>
+      <div style="display:flex;gap:8px"><button class="btn gh" id="nwP" style="flex:1">👁 Ko'rish</button><button class="btn" id="nwS" style="flex:2">📢 E'lon qilish</button></div>`);
+    $("nwP").onclick = () => { const t = $("nwT").value.trim(); if (t) Q.newsShow({ id: 0, text: t }); };
+    $("nwS").onclick = async () => {
+      const text = $("nwT").value.trim();
+      if (!Q.DEMO) { const r = await Q.API("owner/news", { text }); if (!r.ok) return Q.toast("❌ Saqlanmadi"); S.stats.news = r.news; } else S.stats.news = text ? { id: Date.now(), text } : null;
+      Q.close(); Q.toast(text ? "📢 E'lon qilindi — foydalanuvchilar keyingi ochishda ko'radi" : "🗑 Yangilik o'chirildi"); drawPanel();
+    };
+  }
+
+  /* ── 🗂 Katalog: tasdiq, rad, ✔ belgi ── */
+  let OC = [], ocF = "wait";
+  const OC_DEMO = [{ id: -301, name: "Crypto signal 100%", mem: 820, cat: "Biznes", d: "Kunlik signal, 100% foyda kafolati", st: "wait", ver: false, joins: 0 },
+                   { id: -302, name: "Toshkent IT hamjamiyati", mem: 1930, cat: "IT va texnologiya", d: "Dasturchilar uchun savol-javob", st: "ok", ver: true, joins: 45 },
+                   { id: -303, name: "Kitobxonlar | Muhokama", mem: 4820, cat: "Ta'lim", d: "Har hafta yangi kitob muhokamasi", st: "ok", ver: false, joins: 12 }];
+  async function drawCat(act, gid) {
+    if (Q.DEMO) {
+      if (!OC.length) OC = JSON.parse(JSON.stringify(OC_DEMO));
+      const x = OC.find(y => y.id === gid);
+      if (x) { if (act === "ok" || act === "no") x.st = act; if (act === "ver") { x.ver = true; x.st = "ok"; } if (act === "unver") x.ver = false; if (act === "del") OC = OC.filter(y => y !== x); }
+    } else { const r = await Q.API("owner/cat", act ? { act, gid } : {}); if (!r.ok) return Q.toast("❌ " + (r.error || "Xato")); OC = r.items; }
+    const cnt = k => OC.filter(x => k === "all" || (k === "ver" ? x.ver : x.st === k)).length;
+    $("ocF").innerHTML = [["wait", "⏳ Kutmoqda"], ["ok", "✅ Katalogda"], ["ver", "✔ Belgili"], ["no", "❌ Rad etilgan"]]
+      .map(([k, t]) => `<button data-f="${k}" class="${k === ocF ? "on" : ""}">${t} · ${cnt(k)}</button>`).join("");
+    $("ocF").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { ocF = b.dataset.f; drawCat(); });
+    const L = OC.filter(x => ocF === "ver" ? x.ver : x.st === ocF);
+    $("ocL").innerHTML = L.length ? L.map(x => `<div class="ci" style="align-items:flex-start;flex-wrap:wrap">${Q.av(x.name, "ga", x.ph)}
+        <div class="x"><b>${esc(x.name)}${x.ver ? Q.VB : ""}</b><em>${esc(x.cat)} · ${N(x.mem)} a'zo · 📈 ${N(x.joins || 0)} katalogdan</em><small>${esc(x.d)}</small></div>
+        <div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+          ${x.st !== "ok" ? `<button class="btn sm" data-a="ok" data-g="${x.id}">✅ Tasdiqlash</button>` : ""}
+          ${x.st !== "no" ? `<button class="btn sm gh" data-a="no" data-g="${x.id}">❌ Rad etish</button>` : ""}
+          ${x.ver ? `<button class="btn sm gh" data-a="unver" data-g="${x.id}">Belgini olish</button>` : `<button class="btn sm gh" data-a="ver" data-g="${x.id}">${Q.VB} Belgi berish</button>`}
+          <button class="btn sm gh" data-a="del" data-g="${x.id}">🗑</button></div></div>`).join("")
+      : `<p class="hint" style="padding:18px 0;text-align:center">📭 Bu yerda hech narsa yo'q</p>`;
+    $("ocL").querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
+      const a = b.dataset.a;
+      if (a === "del" && !await Q.ask("🗑", "Katalogdan o'chirasizmi?", "Guruh katalogdan butunlay olib tashlanadi.", "O'chirish")) return;
+      Q.tick(); await drawCat(a, +b.dataset.g);
+      Q.toast({ ok: "✅ Tasdiqlandi — katalogda chiqdi", no: "❌ Rad etildi", ver: "✔ Belgi berildi", unver: "Belgi olindi", del: "🗑 O'chirildi" }[a]);
+    });
+  }
+
   /* ── 🎧 Support: suhbatlar va javob ── */
   let curU = null, OSM = [], OUSER = null, osT = null, TPL = ["Assalomu alaykum! Savolingiz uchun rahmat 🙂", "Web App → kerakli guruh → sozlamalar bo'limiga kiring.", "Muammo hal bo'ldimi? Yana savol bo'lsa yozing."];
   function drawQ() {
@@ -229,7 +292,7 @@
     OSM = OSM.concat(r.msgs); paint(); if (r.warn) Q.toast("⚠️ " + r.warn); return true;
   }
 
-  function draw(p) { if (!S) return; ({ own: drawPanel, ownMsg: drawMsg, ownGr: drawGr, ownSet: drawSet, ownSup: drawSup })[p]?.(); }
+  function draw(p) { if (!S) return; ({ own: drawPanel, ownMsg: drawMsg, ownGr: drawGr, ownSet: drawSet, ownSup: drawSup, ownCat: () => drawCat() })[p]?.(); }
 
   window.OWNER = {
     draw,
