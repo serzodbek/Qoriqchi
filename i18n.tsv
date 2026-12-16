@@ -590,3 +590,23 @@ Qoidalarni o'qish	Читать правила	Read the rules
 Qoidalarni ochish	Открыть правила	Open the rules
 Guruh qoidalari tayyor	Правила группы готовы	The group rules are ready
 Oxirgi # kun	Последние # дней	Last # days
+Ikki kanalni solishtirish	Сравнить два канала	Compare two channels
+Ikkita ochiq kanal username'ini bitta xabarda yuboring	Отправьте username двух открытых каналов одним сообщением	Send the usernames of two public channels in one message
+Masalan:	Например:	For example:
+Istalgan ochiq kanal bo'ladi — admin bo'lishingiz shart emas	Подойдёт любой открытый канал — быть админом не обязательно	Any public channel works — you don't need to be an admin
+Yopiq kanallar solishtirilmaydi	Закрытые каналы не сравниваются	Private channels can't be compared
+Tezroq:	Быстрее:	Faster:
+Oldingi solishtirish hali tugamadi, biroz kuting.	Предыдущее сравнение ещё идёт, подождите немного.	The previous comparison is still running, please wait.
+Bugungi hisobotlar limiti tugadi (kuniga # ta). Ertaga urinib ko'ring.	Дневной лимит отчётов исчерпан (# в день). Попробуйте завтра.	Today's report limit is used up (# per day). Try again tomorrow.
+Kanallar solishtirilmoqda…	Каналы сравниваются…	Comparing channels…
+daqiqagacha.	минуты.	minute.
+O'rtacha ko'rish:	Средний охват:	Avg. views:
+Faollik (ER):	Вовлечённость (ER):	Engagement (ER):
+Teng natija	Ничья	Draw
+ko'rsatkichda oldinda	показателей впереди	metrics ahead
+Boshqa kanallar	Другие каналы	Other channels
+Qayta urinish	Повторить	Try again
+Faqat ochiq kanal username'ini yuboring, masalan	Отправляйте только username открытого канала, например	Send only a public channel's username, e.g.
+kanal emas	не канал	is not a channel
+Solishtirib bo'lmadi. Birozdan keyin qaytadan urinib ko'ring.	Не удалось сравнить. Попробуйте чуть позже.	Couldn't compare. Please try again a bit later.
+Ikkita kanal username'ini yuboring, masalan:	Отправьте username двух каналов, например:	Send two channel usernames, e.g.:

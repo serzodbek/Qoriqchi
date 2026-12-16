@@ -3049,6 +3049,13 @@ async def ask_input(msg: Message):
         return await sup_in(msg)
     if k == "supr":
         return await sup_reply(msg, d["to"])
+    if k == "stvs":
+        refs = ch_refs(msg.text or "")
+        if len(refs) < 2:
+            return await msg.answer("✏️ Ikkita kanal username'ini yuboring, masalan: <code>@kanal1 @kanal2</code>",
+                                    reply_markup=cancel_kb())
+        _ask.pop(uid, None)
+        return bg(run_vs(uid, refs[0], refs[1]))
     if k in ("rules", "tpl"):
         if not msg.text:
             return await msg.answer("✏️ Faqat matn yuboring.", reply_markup=cancel_kb())
@@ -3245,13 +3252,17 @@ async def my_channels(uid):
 
 
 @dp.message(F.chat.type == ChatType.PRIVATE, Command("stats"))
-async def cmd_stats(msg: Message):
+async def cmd_stats(msg: Message, command: CommandObject = None):
     uid = msg.from_user.id
     _ask.pop(uid, None)
+    refs = ch_refs(command.args if command else "")
+    if len(refs) >= 2:
+        return bg(run_vs(uid, refs[0], refs[1]))
     _st_wait[uid] = time.time()
     y = datetime.now(TZ).year
     rows = [[btn(f"📊 {g['title']}", "primary", callback_data=f"cst:{g['chat_id']}")] for g in await my_channels(uid)]
     rows.append([btn("➕ Kanalga admin qilish", "success", url=stats_link())])
+    rows.append([btn("⚖️ Ikki kanalni solishtirish", callback_data="stvs")])
     await msg.answer(f"📊 <b>Kanal statistikasi</b>\n\nKanalingizning 01.01.{y} dan bugungacha bo'lgan statistikasini "
                      "chiroyli rasm qilib beraman.\n\n1️⃣ Botni kanalingizga admin qiling — pastdagi tugma\n"
                      "2️⃣ Kanalni tanlang — 1 daqiqada hisobot tayyor\n\n"
@@ -3300,6 +3311,113 @@ def cmp_line(r):
     parts = [(e, chstats.pct_s(cv.get(k))) for e, k in (("👁", "views"), ("📝", "posts"), ("❤️", "react"), ("👥", "subs"))]
     parts = [f"{e} {p}" for e, p in parts if p]
     return ("\n📈 Oxirgi 30 kun: " + " · ".join(parts)) if parts else ""
+
+
+_vs_busy = set()
+_UN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
+
+
+def ch_refs(text):
+    """«@kanal1 @kanal2», «t.me/kanal1 kanal2» → ["kanal1", "kanal2"]."""
+    out = []
+    for w in re.split(r"[\s,;]+", text or ""):
+        w = re.sub(r"^(https?://)?(www\.)?(t|telegram)\.me/", "", w.strip()).lstrip("@").split("/")[0].split("?")[0]
+        if _UN.match(w) and w.lower() not in [x.lower() for x in out]:
+            out.append(w)
+    return out
+
+
+VS_HELP = ("⚖️ <b>Ikki kanalni solishtirish</b>\n\nIkkita ochiq kanal username'ini bitta xabarda yuboring 👇\n\n"
+           "Masalan: <code>@kanal1 @kanal2</code>\n\n"
+           "• Istalgan ochiq kanal bo'ladi — admin bo'lishingiz shart emas\n"
+           "• Yopiq kanallar solishtirilmaydi\n"
+           "• Tezroq: <code>/stats @kanal1 @kanal2</code>")
+
+
+@dp.callback_query(F.data == "stvs")
+async def stats_vs_btn(cb: CallbackQuery):
+    await cb.answer()
+    ask_set(cb.from_user.id, k="stvs")
+    await bot.send_message(cb.from_user.id, VS_HELP, reply_markup=cancel_kb())
+
+
+async def _vs_one(cl, un, since):
+    """Bitta ochiq kanal: ma'lumot, statistika, rasm."""
+    from telethon import functions as TF, types as TT
+    try:
+        ent = await cl.get_entity(un)
+    except Exception:
+        raise LookupError(f"@{un} topilmadi")
+    if not isinstance(ent, TT.Channel) or not ent.broadcast:
+        raise LookupError(f"@{un} — kanal emas")
+    full = await cl(TF.channels.GetFullChannelRequest(ent))
+    subs = full.full_chat.participants_count or 0
+    r = await chstats.collect(cl, ent, since, TZ, False)
+    try:
+        logo = await cl.download_profile_photo(ent, file=bytes)
+    except Exception:
+        logo = None
+    info = {"title": ent.title or un, "username": ent.username or un, "subs": subs, "subs_delta": None,
+            "from": datetime.fromtimestamp(since, TZ).strftime("%d.%m.%Y"), "to": datetime.now(TZ).strftime("%d.%m.%Y"),
+            "days": max(1, int((time.time() - since) // 86400))}
+    return info, r, logo
+
+
+async def run_vs(uid, u1, u2):
+    if uid in _vs_busy:
+        return await bot.send_message(uid, "⏳ Oldingi solishtirish hali tugamadi, biroz kuting.")
+    _st_user[uid] = [t for t in _st_user[uid] if time.time() - t < 86400]
+    if len(_st_user[uid]) >= 4 and uid != OWNER_ID:            # solishtirish = 2 ta hisobot
+        return await bot.send_message(uid, "⏳ Bugungi hisobotlar limiti tugadi (kuniga 5 ta). Ertaga urinib ko'ring.")
+    acc = _stats_acc()
+    if not acc:
+        bg(report_error("📊 /stats: texnik akkaunt yo'q — Avto xabar → Akkaunt bo'limida akkaunt ulang"))
+        return await bot.send_message(uid, "😔 Statistika vaqtincha ishlamayapti. Birozdan keyin urinib ko'ring.")
+    _vs_busy.add(uid)
+    prog = await bot.send_message(uid, f"⏳ <b>Kanallar solishtirilmoqda…</b>\n@{u1} va @{u2} — 1 daqiqagacha.")
+    try:
+        cl = await AH.client(acc)
+        if not cl:
+            raise RuntimeError("akkaunt ulanmadi")
+        since = datetime(datetime.now(TZ).year, 1, 1, tzinfo=TZ).timestamp()
+        ia, ra, la = await _vs_one(cl, u1, since)
+        ib, rb, lb = await _vs_one(cl, u2, since)
+        _st_user[uid] += [time.time(), time.time()]
+        pr = q1("SELECT theme FROM st_pref WHERE uid=?", uid)
+        theme = pr["theme"] if pr else "dark"
+        png = await asyncio.to_thread(chstats.render_vs, ia, ra, ib, rb, user_lang(uid), BOT_USERNAME, la, lb, theme)
+        ma, mb = chstats.vs_metrics(ia, ra), chstats.vs_metrics(ib, rb)
+        wa, wb, tot = chstats.vs_score(ma, mb)
+        val = {k: (x, y) for (k, _, x), (_, _, y) in zip(ma, mb)}
+        verdict = (f"🤝 Teng natija — {wa} : {wb}" if wa == wb else
+                   f"🏆 @{(ia if wa > wb else ib)['username']} — {max(wa, wb)} / {tot} ko'rsatkichda oldinda")
+        cap = (f"⚖️ <b>{html.escape(ia['title'])}</b> vs <b>{html.escape(ib['title'])}</b>\n🗓 {ia['from']} — {ia['to']}\n\n"
+               f"👥 Obunachilar: <b>{val['subs'][0]}</b> — <b>{val['subs'][1]}</b>\n"
+               f"👁 O'rtacha ko'rish: <b>{val['avg'][0]}</b> — <b>{val['avg'][1]}</b>\n"
+               f"🔥 Faollik (ER): <b>{val['er'][0]}</b> — <b>{val['er'][1]}</b>\n"
+               f"📝 Postlar: <b>{val['posts'][0]}</b> — <b>{val['posts'][1]}</b>\n\n{verdict}"
+               f"\n\n🛡 @{BOT_USERNAME} — guruh va kanallaringiz uchun bot")
+        kb = InlineKeyboardMarkup(inline_keyboard=[[btn("⚖️ Boshqa kanallar", callback_data="stvs"),
+                                                    btn("📊 Statistika", callback_data="cstl")]])
+        await bot.send_photo(uid, BufferedInputFile(png, "solishtirish.png"), caption=cap[:1024], reply_markup=kb)
+        try:
+            await prog.delete()
+        except Exception:
+            pass
+    except LookupError as e:
+        await prog.edit_text(f"😕 {html.escape(str(e))}.\n\nFaqat <b>ochiq kanal</b> username'ini yuboring, masalan "
+                             f"<code>@kanal1 @kanal2</code>", reply_markup=InlineKeyboardMarkup(
+                                 inline_keyboard=[[btn("⚖️ Qayta urinish", callback_data="stvs")]]))
+    except Exception as e:
+        log.warning("stats vs %s %s: %r", u1, u2, e)
+        if "Flood" in type(e).__name__ and acc:
+            AH.ex("UPDATE ah_acc SET status='limited', until=? WHERE id=?", time.time() + 6 * 3600, acc["id"])
+        try:
+            await prog.edit_text("😔 Solishtirib bo'lmadi. Birozdan keyin qaytadan urinib ko'ring.")
+        except Exception:
+            pass
+    finally:
+        _vs_busy.discard(uid)
 
 
 def stats_kb(cid, tok, theme):
