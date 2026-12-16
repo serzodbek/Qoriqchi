@@ -142,6 +142,10 @@ CREATE TABLE IF NOT EXISTS catalog(chat_id INTEGER PRIMARY KEY, cat TEXT, descr 
 CREATE INDEX IF NOT EXISTS logs_chat ON logs(chat_id, ts);
 CREATE INDEX IF NOT EXISTS notifs_chat ON notifs(chat_id, ts);
 """)
+try:                                                        # katalog: a'zolar soni oxirgi yangilangan vaqt
+    db.execute("ALTER TABLE catalog ADD COLUMN upd REAL")
+except Exception:
+    pass
 try:                                                        # eski sup_msg jadvaliga rasm ustuni
     db.execute("ALTER TABLE sup_msg ADD COLUMN img TEXT")
 except Exception:
@@ -1631,6 +1635,27 @@ async def cmd_unlock(msg: Message):
         await mod_send(msg, t_unlock(who(msg.from_user)))
     else:
         await reply_tmp(msg, "❗ Ochib bo'lmadi — botda a'zolarni cheklash huquqi yo'q.")
+
+
+CAT_REFRESH = 3 * 86400                     # katalog: a'zolar soni va tartib — 3 kunda bir yangilanadi
+
+
+async def catalog_loop():
+    await asyncio.sleep(120)
+    while True:
+        try:
+            due = q("SELECT chat_id FROM catalog WHERE upd IS NULL OR upd < ? LIMIT 50", time.time() - CAT_REFRESH)
+            for r in due:
+                try:
+                    n_ = await bot.get_chat_member_count(r["chat_id"])
+                    ex("UPDATE groups SET mem=? WHERE chat_id=?", n_, r["chat_id"])
+                except Exception as e:
+                    log.info("katalog yangilash %s: %s", r["chat_id"], e)
+                ex("UPDATE catalog SET upd=? WHERE chat_id=?", time.time(), r["chat_id"])
+                await asyncio.sleep(1)
+        except Exception as e:
+            log.warning("catalog_loop: %r", e)
+        await asyncio.sleep(6 * 3600)
 
 
 async def lock_loop():
@@ -3885,15 +3910,23 @@ async def api_cat(request, user, body):
         if len(d) < 10:
             return jres({"ok": False, "error": "Tavsif kamida 10 ta harf bo'lsin"})
         link = f"https://t.me/{g['username']}" if g["username"] else None
-        if not link:
+        if not link and body.get("join"):
+            # maxfiy guruh: «Qo'shilish» tugmasi faqat guruh EGASI ruxsat bersa
+            try:
+                st = (await bot.get_chat_member(gid, uid)).status
+            except Exception:
+                st = None
+            if st != ChatMemberStatus.CREATOR and uid != OWNER_ID:
+                return jres({"ok": False, "error": "Maxfiy guruhda «Qo'shilish» tugmasini faqat guruh egasi yoqa oladi"})
             old = q1("SELECT link FROM catalog WHERE chat_id=?", gid)
             link = old["link"] if old and old["link"] else None
-        if not link:
-            try:
-                link = (await bot.create_chat_invite_link(gid, name="Yordamchi: katalog")).invite_link
-            except Exception:
-                return jres({"ok": False, "error": "Botga «Havola orqali taklif qilish» huquqini bering"})
-        ex("INSERT OR REPLACE INTO catalog VALUES(?,?,?,?,?,?)", gid, c, d, link, time.time(), uid)
+            if not link:
+                try:
+                    link = (await bot.create_chat_invite_link(gid, name="Yordamchi: katalog")).invite_link
+                except Exception:
+                    return jres({"ok": False, "error": "Botga «Havola orqali taklif qilish» huquqini bering"})
+        ex("INSERT OR REPLACE INTO catalog(chat_id, cat, descr, link, added, uid, upd) VALUES(?,?,?,?,?,?,?)",
+           gid, c, d, link, time.time(), uid, time.time())
         return jres({"ok": True})
     rows = q("""SELECT c.*, g.title, g.mem, g.type FROM catalog c JOIN groups g ON g.chat_id=c.chat_id
                 WHERE g.active=1 ORDER BY g.mem DESC LIMIT 500""")
@@ -3968,6 +4001,7 @@ async def main():
     await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🛡 Panel", web_app=WebAppInfo(url=WEBAPP_URL)))
     bg(post_loop())
     bg(lock_loop())
+    bg(catalog_loop())
     if AH and AH.enabled:
         bg(AH.loop())
     log.info("✅ @%s ishga tushdi | %s", BOT_USERNAME, WEBAPP_URL)
