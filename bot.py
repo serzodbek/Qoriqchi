@@ -816,10 +816,12 @@ async def on_member(ev: ChatMemberUpdated):
         if c.get("alert", True) and len(dq) >= 15 and once(("raid", chat.id), 600):
             bg(notify(chat.id, "alert", f"🚨 Bir daqiqada <b>{len(dq)} ta</b> odam kirdi — nakrutka yoki hujum bo'lishi "
                                         "mumkin. Kapchani yoqishni tavsiya qilamiz."))
-        if u.is_bot or (added and await is_admin(chat.id, adder.id)):
+        if u.is_bot:
             return
-        # 🕵️ klon (admin/guruh/kanal nomini o'g'irlash) — faqat ogohlantirish
+        # 🕵️ klon — kim qo'shganidan qat'i nazar, kirishi bilan darhol tekshiriladi (2 ta belgi qoidasi)
         bg(clone_check(chat, u))
+        if added and await is_admin(chat.id, adder.id):
+            return
         # 🧟 soxta akkaunt
         bad, _, _ = await check_user(chat.id, u)
         if bad and not ev.via_join_request:
@@ -1044,6 +1046,7 @@ async def clone_match(chat, u):
     """Eng o'xshash himoyalangan nom. (target, natija) yoki (None, None)."""
     me_name, me_user = uname(u), CL.uname_core(u.username) or (u.username or "")
     my_hash = None
+    my_bio = None
     best, best_score = None, 0.0
     for t in await clone_targets(chat):
         if t["k"] == "admin" and t["id"] == u.id:
@@ -1052,32 +1055,41 @@ async def clone_match(chat, u):
              "user": max(CL.sim(u.username, t["user"]), CL.sim(me_user, CL.uname_core(t["user"])))
              if u.username and t["user"] else None,
              "photo": None}
-        cross = max(CL.sim(me_name, CL.uname_core(t["user"])) if t["user"] else 0,
-                    CL.sim(me_user, t["name"]) if me_user else 0)
+        # har bir belgi faqat shubhalining O'Z maydonidan olinadi — bitta ism ikki marta sanalmasin
+        x_name = CL.sim(me_name, CL.uname_core(t["user"])) if t["user"] else 0     # uning ISMI ~ asl username
+        x_user = CL.sim(me_user, t["name"]) if me_user else 0                      # uning USERNAME'i ~ asl ism
         nlen = _clen(t["name"])
-        # belgilar: N — ism, U — username, P — rasm
-        sN = r["name"] >= 0.85 and nlen >= 4
-        sU = (r["user"] or 0) >= 0.85 or cross >= 0.9
+        # belgilar: N — ism, U — username, P — rasm, B — bio
+        sN = (r["name"] >= 0.85 and nlen >= 4) or x_name >= 0.9
+        sU = (r["user"] or 0) >= 0.85 or x_user >= 0.9
         sP = False
         if t["k"] in ("admin", "group", "channel"):
             if my_hash is None:
-                my_hash = CL.dhash(await user_photo(u.id) or b"") or -1
+                my_hash = CL.dhash(await user_photo(u.id, True) or b"") or -1
             if my_hash == -1:
                 r["ph_why"] = "me"           # shubhalida rasm yo'q yoki yashirilgan
             else:
-                other = await (user_photo(t["id"]) if t["k"] == "admin" else chat_photo(t["id"]))
+                other = await (user_photo(t["id"], True) if t["k"] == "admin" else chat_photo(t["id"], True))
                 oh = CL.dhash(other) if other else None
                 if oh is None:
                     r["ph_why"] = "other"
                 else:
                     r["photo"] = CL.hdist(my_hash, oh)
                     sP = r["photo"] <= 6
-        n_sig = sN + sU + sP
+        # bio: shubhalining bio'si admin bio'si (yoki guruh/kanal tavsifi) bilan bir xil/juda o'xshash — xabarda ko'rsatilmaydi
+        sB = False
+        if t["k"] in ("admin", "group", "channel"):
+            if my_bio is None:
+                my_bio = (getattr(await chat_info(u.id), "bio", None) or "").strip()
+            oc = await chat_info(t["id"])
+            ob = ((getattr(oc, "bio", None) if t["k"] == "admin" else getattr(oc, "description", None)) or "").strip()
+            if len(my_bio) >= 8 and len(ob) >= 8:
+                r["bio"] = CL.sim(my_bio, ob)
+                sB = r["bio"] >= 0.85
+        n_sig = sN + sU + sP + sB
         if t["k"] == "name":                 # egasi o'zi himoyaga qo'shgan nom — ism yetarli
             ok = sN or sU
-        elif t["k"] in ("group", "channel"):  # odam guruh/kanal nomini olgan bo'lsa — shubhali
-            ok = (sN and nlen >= 6) or n_sig >= 2
-        else:                                # admin: bir xil ismlilar ko'p — kamida 2 ta belgi kerak
+        else:                                # admin, guruh, kanal: bitta o'xshashlik yetmaydi — kamida 2 ta belgi
             ok = n_sig >= 2
         r["sig"] = n_sig
         score = (n_sig + max(r["name"], r["user"] or 0) / 10) if ok else 0.0
@@ -1123,7 +1135,9 @@ async def clone_check(chat, u):
             return
         pic = CL.collage(await user_photo(u.id, True),
                          await (user_photo(t["id"], True) if t["k"] == "admin" else
-                                chat_photo(t["id"], True) if t["k"] in ("group", "channel") else asyncio.sleep(0)))
+                                chat_photo(t["id"], True) if t["k"] in ("group", "channel") else asyncio.sleep(0)),
+                         r.get("photo"), TR.tr("Shubhali", chat_lang(chat.id)),
+                         TR.tr({"admin": "Admin", "group": "Guruh", "channel": "Kanal"}.get(t["k"], "Asl"), chat_lang(chat.id)))
         kb = InlineKeyboardMarkup(inline_keyboard=[[btn("⛔ Ban", "danger", callback_data=f"imp:ban:{u.id}"),
                                                     btn("✅ Klon emas", "success", callback_data=f"imp:ok:{u.id}")]])
         cap = clone_caption(u, t, r)
