@@ -104,6 +104,7 @@ async def lang_ctx(handler, event, data):
         i18n.CUR.set(user_lang(u.id))
     return await handler(event, data)
 BOT_USERNAME = ""
+HAS_APP = False
 BOT_ID = 0
 
 # ═══════════════════════ Baza ═══════════════════════
@@ -262,6 +263,7 @@ def default_cfg():
         "join": {"auto": True, "mode": "check", "delay": 0},
         "wel": {"on": True},
         "rules": "",                                   # har bir guruh qoidalarni o'zi yozadi
+        "rules_ts": 0,                                 # qoidalar oxirgi marta o'zgargan vaqt
         "warn": {"max": 3, "act": "mute1d", "exp": 0},  # nechta warn · chegarada nima · necha kunda o'chadi
         "flood": {"n": 6, "m": 10},                     # 10 soniyada n ta xabar → m daqiqa mute
         "night": {"on": False, "from": 23, "to": 7},    # 🌙 tun rejimi (soat)
@@ -990,8 +992,7 @@ _last_wel = {}
 async def welcome(chat, u):
     c = cfg(chat.id)
     mem = await member_count(chat.id)
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-        text="📜 Guruh qoidalari", callback_data=f"rules:{chat.id}")]]) if c["rules"].strip() else None
+    kb = rules_kb(chat.id, "📜 Guruh qoidalari") if c["rules"].strip() else None
     try:
         m = await bot.send_message(chat.id, fill(sget("txt_wel"), u, chat.title, mem), reply_markup=kb)
     except Exception:
@@ -1883,17 +1884,41 @@ async def help_cmd(msg: Message):
         log.warning("/help: %s", e)
 
 
+def rules_count(text):
+    """Qoidalar soni: raqam yoki belgi bilan boshlangan qatorlar, bo'lmasa bo'sh bo'lmagan qatorlar."""
+    lines = [x.strip() for x in (text or "").splitlines() if x.strip()]
+    num = [x for x in lines if re.match(r"^(\d{1,2}[.)\-:]|[-•▪️▫️◾️◽️●○✅☑️✔️➤➡️►▶️»*])\s*", x)]
+    return len(num) or len(lines)
+
+
+def rules_url(chat_id):
+    """Qoidalarni Web App'da ochadigan havola (guruhda web_app tugma ishlamaydi — shuning uchun t.me havola)."""
+    return (f"https://t.me/{BOT_USERNAME}?startapp=rules_{chat_id}" if HAS_APP
+            else f"https://t.me/{BOT_USERNAME}?start=rules_{chat_id}")
+
+
+def rules_kb(chat_id, label="📖 Qoidalarni o'qish"):
+    return InlineKeyboardMarkup(inline_keyboard=[[btn(label, "primary", url=rules_url(chat_id))]])
+
+
 @dp.message(GROUPS, Command("rules", "qoidalar", prefix=CMD_PREFIX))
 async def rules_cmd(msg: Message):
-    r = cfg(msg.chat.id)["rules"].strip()
+    c = cfg(msg.chat.id)
+    r = c["rules"].strip()
+    kb = None
     if r:
-        txt = "📜 <b>Guruh qoidalari</b>\n\n" + html.escape(r)
+        n = rules_count(r)
+        upd = f" · 🕒 {datetime.fromtimestamp(c['rules_ts'], TZ).strftime('%d.%m.%Y')}" if c.get("rules_ts") else ""
+        txt = (f"📜 <b>{html.escape(msg.chat.title or '')}</b>\n"
+               f"Guruh qoidalari — {n} ta qoida{upd}\n\n"
+               f"👇 To'liq o'qish uchun tugmani bosing")
+        kb = rules_kb(msg.chat.id)
     else:
         txt = "📜 Bu guruhda hali qoidalar yozilmagan."
         if msg.from_user and await has_right(msg.chat.id, msg.from_user.id, "can_change_info"):
             txt += "\n\n⚙️ Qoidalarni Web App'da yozing: guruh → 📜 Qoidalar."
     try:
-        m = await msg.reply(txt)
+        m = await msg.reply(txt, reply_markup=kb)
         del_later(msg.chat.id, m.message_id, INFO_TTL)
     except Exception:
         pass
@@ -2630,6 +2655,12 @@ async def start(msg: Message, command: CommandObject):
         await credit_ref(ref, u)
     if arg == "stats":
         return await cmd_stats(msg)
+    if arg.startswith("rules_") and arg[6:].lstrip("-").isdigit():
+        cid = int(arg[6:])
+        g = get_group(cid)
+        return await msg.answer(f"📜 <b>{html.escape(g['title'] if g else '')}</b>\nGuruh qoidalari tayyor 👇",
+                                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn(
+                                    "📖 Qoidalarni ochish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?rules={cid}"))]]))
     await msg.answer(start_text(u), reply_markup=start_kb())
     for pre in ("me", "top", "st", "id"):
         rest = arg[len(pre):]
@@ -3027,6 +3058,7 @@ async def ask_input(msg: Message):
                 return await msg.answer("⛔ Buning uchun «Guruh ma'lumotlarini o'zgartirish» huquqi kerak.")
             c = cfg(d["gid"])
             c["rules"] = msg.text[:2000]
+            c["rules_ts"] = int(time.time())
             save_cfg(d["gid"], c)
             done = "📜 Qoidalar saqlandi"
         else:
@@ -3262,6 +3294,14 @@ def _stats_acc():
 THEME_BTN = (("dark", "🌑 To'q"), ("light", "☀️ Och"), ("blue", "🌊 Ko'k"))
 
 
+def cmp_line(r):
+    """📈 Oxirgi 30 kun: oldingi 30 kunga nisbatan o'zgarish."""
+    cv = chstats.cmp_vals(r)
+    parts = [(e, chstats.pct_s(cv.get(k))) for e, k in (("👁", "views"), ("📝", "posts"), ("❤️", "react"), ("👥", "subs"))]
+    parts = [f"{e} {p}" for e, p in parts if p]
+    return ("\n📈 Oxirgi 30 kun: " + " · ".join(parts)) if parts else ""
+
+
 def stats_kb(cid, tok, theme):
     return InlineKeyboardMarkup(inline_keyboard=[
         [btn(("✓ " if k == theme else "") + n, callback_data=f"sth:{tok}:{k}") for k, n in THEME_BTN],
@@ -3393,6 +3433,7 @@ async def run_stats(uid, cid):
                + (f" ({'+' if info['subs_delta'] >= 0 else ''}{info['subs_delta']:,})" if info["subs_delta"] is not None else "")
                + f"\n🏅 Daraja: <b>{lvn}</b>"
                + f"\n📝 Postlar: <b>{r['posts']:,}</b>\n👁 Ko'rishlar: <b>{r['views']:,}</b>"
+               + cmp_line(r)
                + (f"\n{rx_html(r, rx[0][0])} Eng sevimli reaksiya: <b>{rx[0][1]:,}</b> marta" if rx else "")
                + (f"\n🏆 <a href=\"{link}\">Eng ko'p ko'rilgan post</a> — {top[0]:,}" if link else "")
                + f"\n\n🛡 @{BOT_USERNAME} — guruh va kanallaringiz uchun bot").replace(",", " ")
@@ -3404,7 +3445,7 @@ async def run_stats(uid, cid):
             cap = re.sub(r"<tg-emoji[^>]*>(.*?)</tg-emoji>", r"\1", cap)
             sent = await bot.send_photo(uid, BufferedInputFile(png, "statistika.png"), caption=cap[:1024],
                                         reply_markup=stats_kb(cid, tok, theme))
-        data = json.dumps({"info": info, "r": {k: r[k] for k in ("posts", "views", "fwd", "react", "month", "top", "rx", "rx_img", "rx_emo") if k in r}},
+        data = json.dumps({"info": info, "r": {k: r[k] for k in ("posts", "views", "fwd", "react", "month", "top", "rx", "rx_img", "rx_emo", "cmp") if k in r}},
                           default=str, ensure_ascii=False)
         ex("INSERT OR REPLACE INTO st_share VALUES(?,?,?,?,?,?,?,?)", tok, uid, sent.photo[-1].file_id, cap[:1024],
            time.time(), cid, data, theme)
@@ -3761,6 +3802,7 @@ def clean_cfg(new, old):
                  "delay": d if d in (0, 1, 5, 60) else 0}
     c["wel"] = {"on": bool(new.get("wel", {}).get("on"))}
     c["rules"] = old.get("rules", c["rules"])          # qoidalar faqat bot orqali o'zgaradi
+    c["rules_ts"] = old.get("rules_ts", 0)
     c["svc"] = bool(new.get("svc"))
     return c
 
@@ -4350,6 +4392,27 @@ async def api_owner_cat(request, user, body):
                                         "by": r["uid"]} for r in rows]})
 
 
+@need_auth
+async def api_rules(request, user, body):
+    """Guruh qoidalari — har qanday foydalanuvchi o'qiy oladi (Web App'dagi chiroyli ko'rinish)."""
+    try:
+        gid = int(body.get("gid") or 0)
+    except (TypeError, ValueError):
+        gid = 0
+    g = get_group(gid)
+    if not g:
+        return jres({"ok": False, "error": "Guruh topilmadi"})
+    c = cfg(gid)
+    edit = False
+    try:
+        edit = user["id"] == OWNER_ID or await has_right(gid, user["id"], "can_change_info")
+    except Exception:
+        pass
+    return jres({"ok": True, "id": gid, "title": g["title"], "mem": g["mem"] or 0, "ph": ph_url("c", gid),
+                 "uname": g["username"] or "", "rules": c["rules"].strip(), "ts": c.get("rules_ts") or 0,
+                 "edit": edit})
+
+
 def make_app():
     app = web.Application(client_max_size=2 * 1024 * 1024)
     app.router.add_get("/", index)
@@ -4358,7 +4421,7 @@ def make_app():
                      ("owner/save", api_owner_save), ("ask", api_ask),
                      ("owner/leave", api_owner_leave), ("owner/backup", api_owner_backup),
                      ("sup", api_sup), ("owner/sup", api_owner_sup), ("cat", api_cat),
-                     ("owner/cat", api_owner_cat), ("owner/news", api_owner_news)):
+                     ("owner/cat", api_owner_cat), ("owner/news", api_owner_news), ("rules", api_rules)):
         app.router.add_post(f"/api/{path}", fn)
     if AH:
         AH.routes(app, need_auth, jres)
@@ -4379,6 +4442,8 @@ async def main():
         log.warning("⚠️ Volume ulanmagan — qayta ishga tushganda ma'lumotlar o'chadi! Railway → Volume → /data")
     me = await bot.get_me()
     BOT_USERNAME, BOT_ID = me.username, me.id
+    global HAS_APP
+    HAS_APP = bool(getattr(me, "has_main_web_app", False))     # BotFather → Mini App ulangan bo'lsa — 1 bosishda ochiladi
     try:
         import userbot
         AH = userbot.AutoSender(db, SECRET_KEY, lambda: BOT_USERNAME, is_pro, bot, TZ, DATA_DIR, report_error)

@@ -39,21 +39,24 @@ TXT = {
            "mfull": ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"], "rxt": "Eng ko'p bosilgan reaksiyalar", "norx": "reaksiya yo'q", "perday": "Kuniga o'rtacha post", "bestm": "Eng faol oy", "submon": "Obunachilar oyma-oy", "joined": "qo'shildi", "left": "chiqdi", "net": "sof o'sish",
            "nosub": "Oyma-oy obunachilar uchun botga «Admin qo'shish» huquqini bering", "er": "Faollik (ER)", "nostat": "rasmiy statistika yopiq",
            "days": ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"],
-           "months": ["Yan", "Fev", "Mar", "Apr", "May", "Iyn", "Iyl", "Avg", "Sen", "Okt", "Noy", "Dek"], "nopost": "post yo'q"},
+           "months": ["Yan", "Fev", "Mar", "Apr", "May", "Iyn", "Iyl", "Avg", "Sen", "Okt", "Noy", "Dek"], "nopost": "post yo'q",
+           "cmp": "Foizlar — oxirgi 30 kun oldingi 30 kunga nisbatan"},
     "ru": {"perweek": "Постов в неделю", "permonth": "Постов в месяц", "lv": ["Легендарный канал", "Суперактивный канал", "Активный канал", "Растущий канал"], "title": "Статистика канала", "period": "{a} — {b}", "subs": "Подписчики", "posts": "Посты",
            "views": "Просмотры", "avg": "Средний охват", "react": "Реакции", "fwd": "Репосты",
            "growth": "Рост подписчиков", "monthly": "Просмотры по месяцам", "top": "Самые просматриваемые посты",
            "mfull": ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"], "rxt": "Самые популярные реакции", "norx": "реакций нет", "perday": "Постов в день", "bestm": "Самый активный месяц", "submon": "Подписчики по месяцам", "joined": "пришли", "left": "ушли", "net": "чистый рост",
            "nosub": "Для подписчиков по месяцам дайте боту право «Добавлять админов»", "er": "Вовлечённость (ER)", "nostat": "официальная статистика закрыта",
            "days": ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"],
-           "months": ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"], "nopost": "нет постов"},
+           "months": ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"], "nopost": "нет постов",
+           "cmp": "Проценты — последние 30 дней к предыдущим 30"},
     "en": {"perweek": "Posts per week", "permonth": "Posts per month", "lv": ["Legendary channel", "Super active channel", "Active channel", "Growing channel"], "title": "Channel statistics", "period": "{a} — {b}", "subs": "Subscribers", "posts": "Posts",
            "views": "Views", "avg": "Avg. views", "react": "Reactions", "fwd": "Shares",
            "growth": "Subscriber growth", "monthly": "Views by month", "top": "Most viewed posts",
            "mfull": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], "rxt": "Most used reactions", "norx": "no reactions", "perday": "Posts per day", "bestm": "Most active month", "submon": "Subscribers by month", "joined": "joined", "left": "left", "net": "net growth",
            "nosub": "For monthly subscribers give the bot the \"Add admins\" right", "er": "Engagement (ER)", "nostat": "official stats are closed",
            "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-           "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "nopost": "no posts"},
+           "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "nopost": "no posts",
+           "cmp": "Percent — last 30 days vs the previous 30"},
 }
 
 
@@ -120,6 +123,32 @@ def level(info, r):
     return 0 if pts >= 6 else 1 if pts >= 4 else 2 if pts >= 2 else 3
 
 
+def pct(cur, prev):
+    """O'zgarish foizi (oldingi 0 bo'lsa — None)."""
+    if not prev:
+        return None
+    return (cur - prev) / prev * 100
+
+
+def cmp_vals(r):
+    """Kartochkalar uchun foizlar: post, ko'rish, o'rtacha ko'rish, reaksiya, ulashish."""
+    c = r.get("cmp") or {}
+    cu, pr = c.get("cur") or [0, 0, 0, 0], c.get("prev") or [0, 0, 0, 0]
+    avg = pct(cu[1] / cu[0] if cu[0] else 0, pr[1] / pr[0] if pr[0] else 0)
+    out = {"posts": pct(cu[0], pr[0]), "views": pct(cu[1], pr[1]), "avg": avg, "react": pct(cu[2], pr[2]),
+           "fwd": pct(cu[3], pr[3])}
+    if c.get("subs"):
+        out["subs"] = pct(*c["subs"]) if c["subs"][1] > 0 else None
+    return out
+
+
+def pct_s(p):
+    if p is None:
+        return ""
+    p = max(-999, min(999, p))
+    return f"{'+' if p > 0 else '−' if p < 0 else ''}{abs(p):.0f}%"
+
+
 def fmt(n):
     n = int(n or 0)
     if n >= 1_000_000:
@@ -154,15 +183,31 @@ async def collect(cl, entity, since_ts, tz, promoted):
     """Kanal postlarini (since_ts dan) va iloji bo'lsa rasmiy statistikani o'qiydi."""
     r = {"posts": 0, "views": 0, "fwd": 0, "react": 0, "month": defaultdict(lambda: [0, 0]),
          "wd": defaultdict(lambda: [0, 0]), "hr": defaultdict(lambda: [0, 0]), "top": [], "growth": [], "official": False,
-         "fol": defaultdict(lambda: [0, 0]), "rx": defaultdict(int)}
+         "fol": defaultdict(lambda: [0, 0]), "rx": defaultdict(int),
+         "cmp": {"cur": [0, 0, 0, 0], "prev": [0, 0, 0, 0]}}          # [post, ko'rish, reaksiya, ulashish]
     n = 0
+    now = time.time()
+    w1, w0 = now - 30 * 86400, now - 60 * 86400
+    lim = min(since_ts, w0)                       # taqqoslash uchun kamida 60 kun o'qiladi
     async for m in cl.iter_messages(entity, limit=5000):
-        if m.date.timestamp() < since_ts:
+        ts = m.date.timestamp()
+        if ts < lim:
             break
         if m.action:
             continue
         n += 1
         v = m.views or 0
+        rc = sum(x.count for x in (m.reactions.results if m.reactions else []))
+        if ts >= w0:
+            w = r["cmp"]["cur" if ts >= w1 else "prev"]
+            w[0] += 1
+            w[1] += v
+            w[2] += rc
+            w[3] += m.forwards or 0
+        if ts < since_ts:
+            if n % 200 == 0:
+                await asyncio.sleep(0.5)
+            continue
         rc = 0
         for x in (m.reactions.results if m.reactions else []):
             rc += x.count
@@ -189,7 +234,15 @@ async def collect(cl, entity, since_ts, tz, promoted):
     if promoted:
         try:
             st = await cl(functions.stats.GetBroadcastStatsRequest(channel=entity))
-            r["growth"] = [p for p in await _graph(cl, st.growth_graph) if p[0] >= since_ts - 86400]
+            gfull = await _graph(cl, st.growth_graph)
+            r["growth"] = [p for p in gfull if p[0] >= since_ts - 86400]
+
+            def at(t0):                                   # obunachilar soni t0 vaqtida (eng yaqin oldingi nuqta)
+                vals = [v for ts_, v in gfull if ts_ <= t0]
+                return vals[-1] if vals else None
+            a, b, c_ = at(w0), at(w1), at(now)
+            if None not in (a, b, c_):
+                r["cmp"]["subs"] = [c_ - b, b - a]
             fol = await _graph(cl, st.followers_graph, True)          # qo'shildi / chiqdi (kunlik)
             keys = list(fol.keys())
             for i, k in enumerate(keys[:2]):
@@ -269,6 +322,9 @@ def render(info, r, lang, bot_username, logo=None, theme="dark"):
     txt((x0, 66), fit(info["title"], F("b", 46), W - x0 - 640), F("b", 46))
     txt((x0, 126), (("@" + info["username"]) if info.get("username") else t["title"]), F("s", 28), fill=MUTED)
     txt((60, 205), t["title"].upper(), F("b", 24), fill=ACC2)
+    if any(v is not None for k, v in cmp_vals(r).items() if k != "subs"):
+        tx_ = 60 + int(d.textlength(t["title"].upper(), font=F("b", 24))) + 26
+        txt((tx_, 205), "·  " + t["cmp"], F("s", 22), fill=MUTED)
     txt((W - 60, 205), t["period"].format(a=info["from"], b=info["to"]), F("s", 24), fill=MUTED, anchor="ra")
 
     # 🏅 kanal darajasi (nishon)
@@ -290,15 +346,40 @@ def render(info, r, lang, bot_username, logo=None, theme="dark"):
 
     # ⬅ chap ustun: asosiy raqamlar (3×2)
     LW = 960                      # chap ustun eni
-    cards = [(t["subs"], fmt(info["subs"]), info.get("subs_delta")), (t["posts"], fmt(r["posts"]), None),
-             (t["views"], fmt(r["views"]), None), (t["avg"], fmt(r["views"] / r["posts"] if r["posts"] else 0), None),
-             (t["react"], fmt(r["react"]), None), (t["fwd"], fmt(r["fwd"]), None)]
+    cv = cmp_vals(r)
+    cards = [(t["subs"], fmt(info["subs"]), info.get("subs_delta"), None), (t["posts"], fmt(r["posts"]), None, cv["posts"]),
+             (t["views"], fmt(r["views"]), None, cv["views"]), (t["avg"], fmt(r["views"] / r["posts"] if r["posts"] else 0), None, cv["avg"]),
+             (t["react"], fmt(r["react"]), None, cv["react"]), (t["fwd"], fmt(r["fwd"]), None, cv["fwd"])]
+    RED = (251, 113, 133)
+
+    def badge_w(p):
+        s_ = f"{abs(p):.0f}%"
+        return int(d.textlength(s_, font=F("b", 20))) + (46 if round(p) else 26)
+
+    def badge(xr, yt, p):
+        """O'ng yuqori burchakda ▲ 12% / ▼ 8% nishon (0% — kulrang)."""
+        flat = not round(p)
+        up = p >= 0
+        col = MUTED if flat else GREEN if up else RED
+        s_ = f"{abs(p):.0f}%"
+        f_ = F("b", 20)
+        x0_ = xr - badge_w(p)
+        tint = tuple(int(a * 0.22 + b * 0.78) for a, b in zip(col, CARD))
+        d.rounded_rectangle((x0_, yt, xr, yt + 34), 17, fill=tint)
+        ty = yt + 17
+        if not flat:
+            tx = x0_ + 19
+            d.polygon([(tx - 7, ty + 5), (tx + 7, ty + 5), (tx, ty - 6)] if up else [(tx - 7, ty - 5), (tx + 7, ty - 5), (tx, ty + 6)],
+                      fill=col)
+        txt((x0_ + (32 if not flat else 13), ty), s_, f_, fill=col, anchor="lm")
     gap = 20
     cw, chh, y = (LW - 2 * gap) // 3, 140, 250
-    for i, (lab, val, delta) in enumerate(cards):
+    for i, (lab, val, delta, pc) in enumerate(cards):
         cx, cy = 60 + (i % 3) * (cw + gap), y + (i // 3) * (chh + gap)
         rr((cx, cy, cx + cw, cy + chh))
-        txt((cx + 24, cy + 20), fit(lab, F("s", 22), cw - 48), F("s", 22), fill=MUTED)
+        txt((cx + 24, cy + 20), fit(lab, F("s", 22), cw - 48 - (badge_w(pc) - 8 if pc is not None else 0)), F("s", 22), fill=MUTED)
+        if pc is not None:
+            badge(cx + cw - 16, cy + 17, pc)
         txt((cx + 24, cy + 54), val, F("b", 50))
         if delta:
             col = GREEN if delta > 0 else (251, 113, 133)
