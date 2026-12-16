@@ -37,9 +37,9 @@
       <section class="page" id="ownGr"><h1 class="h1">Guruhlar</h1><p class="lead">Bot qo'shilgan guruh va kanallar</p><div id="owG"></div></section>
       <section class="page" id="ownSet"><h1 class="h1">Sozlamalar</h1><p class="lead">/start, bot xabarlari va qo'llanmalar</p><div id="owS"></div></section>
       <section class="page sub" id="ownSup"><div class="ph"><button class="back" id="osBack">‹</button><div><h1 id="osH">🎧 Support</h1><p id="osP">Foydalanuvchilar savollari</p></div></div>
-        <div id="osL"></div><div class="supc" id="osC"><textarea id="osT" rows="1" maxlength="2000" placeholder="Javob yozing…"></textarea><button id="osS" aria-label="Yuborish">➤</button></div></section>`);
+        <div id="osL"></div><div class="qrow" id="osQ"></div><div class="supc" id="osC"><label class="att" aria-label="Rasm">📎<input type="file" accept="image/*" id="osF" hidden></label><textarea id="osT" rows="1" maxlength="2000" placeholder="Javob yozing…"></textarea><button id="osS" aria-label="Yuborish">➤</button></div></section>`);
     $("osBack").onclick = () => { if (curU) { curU = null; drawSup(); } else Q.go("own"); };
-    Q.supBind($("osT"), $("osS"), supSend);
+    Q.supBind($("osT"), $("osS"), supSend, $("osF"));
     document.querySelector("nav").insertAdjacentHTML("beforeend", `<div class="n" id="navO">
       <button data-p="home" class="bk">${svg("home")}Bosh sahifa</button><button data-p="own">${svg("panel")}Panel</button>
       <button data-p="ownMsg">${svg("msg")}Xabar</button><button data-p="ownGr">${svg("gr")}Guruhlar</button><button data-p="ownSet">${svg("set")}Sozlamalar</button></div>`);
@@ -170,15 +170,32 @@
   }
 
   /* ── 🎧 Support: suhbatlar va javob ── */
-  let curU = null, OSM = [], OUSER = null, osT = null;
+  let curU = null, OSM = [], OUSER = null, osT = null, TPL = ["Assalomu alaykum! Savolingiz uchun rahmat 🙂", "Web App → kerakli guruh → sozlamalar bo'limiga kiring.", "Muammo hal bo'ldimi? Yana savol bo'lsa yozing."];
+  function drawQ() {
+    $("osQ").style.display = curU ? "" : "none";
+    $("osQ").innerHTML = TPL.map((t, i) => `<button data-q="${i}">⚡ ${esc(t)}</button>`).join("") + `<button class="ed" id="osQE">⚙️ Tahrirlash</button>`;
+    $("osQ").querySelectorAll("[data-q]").forEach(b => b.onclick = () => { Q.tick(); const ta = $("osT"); ta.value = TPL[+b.dataset.q]; ta.oninput(); ta.focus(); });
+    $("osQE").onclick = editQ;
+  }
+  function editQ() {
+    const row = (t, i) => `<div style="display:flex;gap:8px;align-items:flex-start;margin-bottom:8px"><div class="fld" style="margin:0;flex:1;min-width:0;white-space:pre-wrap">${esc(t)}</div><button class="btn gh" data-x="${i}" style="flex:none;width:44px;min-width:0;padding:10px 0">🗑</button></div>`;
+    const paintE = () => {
+      Q.sheet(`<h2 style="margin:0 0 4px">⚡ Tayyor javoblar</h2><p class="hint">Bosilsa, javob matn maydoniga tushadi — ➤ bilan yuborasiz</p><div style="margin-top:12px">${TPL.map(row).join("") || `<p class="hint">Hali yo'q</p>`}</div>
+        <textarea class="fld" id="qN" rows="3" maxlength="1000" placeholder="Yangi tayyor javob…"></textarea><button class="btn" id="qA" style="width:100%">➕ Qo'shish</button>`);
+      document.querySelectorAll("#shB [data-x]").forEach(b => b.onclick = async () => { TPL.splice(+b.dataset.x, 1); await saveQ(); paintE(); });
+      $("qA").onclick = async () => { const t = $("qN").value.trim(); if (!t) return; TPL.push(t); await saveQ(); paintE(); };
+    };
+    paintE();
+  }
+  async function saveQ() { if (!Q.DEMO) { const r = await Q.API("owner/sup", { act: "tpl_save", tpl: TPL }); if (r.ok) TPL = r.tpl; else Q.toast("❌ Saqlanmadi"); } drawQ(); }
   const DEMO_SUP = [{ uid: 501, n: "Aziz", u: "aziz_uz", t: "Majburiy obunani qanday yoqaman?", f: "u", ts: Date.now() - 6e5, unread: 1 },
                     { uid: 502, n: "Madina", u: null, t: "Rahmat, ishladi!", f: "u", ts: Date.now() - 864e5, unread: 0 }];
   async function drawSup() {
-    $("osC").style.display = curU ? "" : "none";
+    $("osC").style.display = curU ? "" : "none"; drawQ();
     if (curU) return drawThread();
     $("osH").textContent = "🎧 Support"; $("osP").textContent = "Foydalanuvchilar savollari";
     let th = DEMO_SUP;
-    if (!Q.DEMO) { const r = await Q.API("owner/sup", { act: "threads" }); if (!r.ok) return Q.toast("❌ Yuklab bo'lmadi"); th = r.threads; }
+    if (!Q.DEMO) { const r = await Q.API("owner/sup", { act: "threads" }); if (!r.ok) return Q.toast("❌ Yuklab bo'lmadi"); th = r.threads; if (r.tpl) TPL = r.tpl; }
     if (curU || Q.page !== "ownSup") return;
     $("osL").innerHTML = th.length ? `<div class="card" style="padding:4px 14px">${th.map(x => `
       <button class="lb" data-u="${x.uid}" style="width:100%;text-align:left;background:none;border:0;color:inherit;padding:10px 0;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line)">
@@ -192,22 +209,22 @@
   function paint() {
     const u = OUSER || { n: String(curU) };
     $("osH").textContent = u.n; $("osP").textContent = u.u ? "@" + u.u : "ID: " + curU;
-    $("osL").innerHTML = `<div class="chat">${Q.chatHTML(OSM, "a", "")}</div>`; window.scrollTo(0, document.body.scrollHeight);
+    $("osL").innerHTML = `<div class="chat" style="padding-bottom:140px">${Q.chatHTML(OSM, "a", "")}</div>`; window.scrollTo(0, document.body.scrollHeight);
   }
   async function pull() {
     if (Q.DEMO) { if (!OSM.length) { const d = DEMO_SUP.find(x => x.uid === curU) || DEMO_SUP[0]; OUSER = d; OSM = [{ id: 1, f: "u", t: d.t, ts: d.ts }]; paint(); } return; }
     const after = OSM.length ? OSM[OSM.length - 1].id : 0, r = await Q.API("owner/sup", { act: "get", uid: curU, after });
-    if (!r.ok || !curU) return; OUSER = r.user;
+    if (!r.ok || !curU) return; OUSER = r.user; if (r.tpl) { TPL = r.tpl; drawQ(); }
     if (r.msgs.length || !after) { OSM = OSM.concat(r.msgs); paint(); }
   }
   async function drawThread() {
     paint(); await pull(); clearInterval(osT);
     osT = setInterval(() => { if (Q.page !== "ownSup" || !curU) return clearInterval(osT); pull(); }, 5000);
   }
-  async function supSend(t) {
+  async function supSend(t, img) {
     if (!curU) return false;
-    if (Q.DEMO) { OSM.push({ id: OSM.length + 1, f: "a", t, ts: Date.now() }); paint(); return true; }
-    const after = OSM.length ? OSM[OSM.length - 1].id : 0, r = await Q.API("owner/sup", { act: "send", uid: curU, text: t, after });
+    if (Q.DEMO) { OSM.push({ id: OSM.length + 1, f: "a", t, img, ts: Date.now() }); paint(); return true; }
+    const after = OSM.length ? OSM[OSM.length - 1].id : 0, r = await Q.API("owner/sup", { act: "send", uid: curU, text: t, img, after });
     if (!r.ok) { Q.toast("❌ " + (r.error || "Yuborilmadi")); return false; }
     OSM = OSM.concat(r.msgs); paint(); if (r.warn) Q.toast("⚠️ " + r.warn); return true;
   }

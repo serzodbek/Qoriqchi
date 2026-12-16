@@ -138,9 +138,14 @@ CREATE TABLE IF NOT EXISTS sup_map(mid INTEGER PRIMARY KEY, uid INTEGER, ts REAL
 CREATE TABLE IF NOT EXISTS sup_msg(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, frm TEXT, text TEXT, ts REAL,
                                    seen INTEGER DEFAULT 0, useen INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS sup_msg_uid ON sup_msg(uid, id);
+CREATE TABLE IF NOT EXISTS catalog(chat_id INTEGER PRIMARY KEY, cat TEXT, descr TEXT, link TEXT, added REAL, uid INTEGER);
 CREATE INDEX IF NOT EXISTS logs_chat ON logs(chat_id, ts);
 CREATE INDEX IF NOT EXISTS notifs_chat ON notifs(chat_id, ts);
 """)
+try:                                                        # eski sup_msg jadvaliga rasm ustuni
+    db.execute("ALTER TABLE sup_msg ADD COLUMN img TEXT")
+except Exception:
+    pass
 for _c in ("cid INTEGER", "data TEXT", "theme TEXT"):      # eski st_share jadvali uchun
     try:
         db.execute(f"ALTER TABLE st_share ADD COLUMN {_c}")
@@ -3659,14 +3664,62 @@ AH = None   # Avto xabar (userbot.py)
 SUP_MAX = 2000
 
 
-def sup_add(uid, frm, text):
-    ex("INSERT INTO sup_msg(uid, frm, text, ts, seen, useen) VALUES(?,?,?,?,?,?)",
-       uid, frm, text[:SUP_MAX], time.time(), 1 if frm == "a" else 0, 1 if frm == "u" else 0)
+SUP_DIR = DATA_DIR / "sup_img"
+
+
+def sup_add(uid, frm, text, img=None):
+    ex("INSERT INTO sup_msg(uid, frm, text, ts, seen, useen, img) VALUES(?,?,?,?,?,?,?)",
+       uid, frm, text[:SUP_MAX], time.time(), 1 if frm == "a" else 0, 1 if frm == "u" else 0, img)
+
+
+def sup_img_sig(name):
+    return hmac.new(BOT_TOKEN.encode(), f"supimg:{name}".encode(), hashlib.sha256).hexdigest()[:16]
+
+
+def sup_save_img(data_url):
+    """Web App'dan kelgan rasmni tekshirib, qayta JPEG qilib saqlaydi. Xato bo'lsa — None."""
+    import base64
+    from PIL import Image
+    if not data_url:
+        return None
+    try:
+        raw = base64.b64decode(str(data_url).split(",", 1)[-1], validate=False)
+        if len(raw) > 1_600_000:
+            return False
+        im = Image.open(io.BytesIO(raw))
+        im.thumbnail((1600, 1600))
+        if im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        SUP_DIR.mkdir(parents=True, exist_ok=True)
+        name = f"{int(time.time())}_{secrets.token_hex(6)}.jpg"
+        im.save(SUP_DIR / name, "JPEG", quality=85)
+        return name
+    except Exception as e:
+        log.info("support rasm: %r", e)
+        return False
+
+
+async def api_sup_img(request):
+    name, sig = request.match_info["name"], request.match_info["sig"]
+    if not re.fullmatch(r"\d+_[0-9a-f]{12}\.jpg", name) or not hmac.compare_digest(sup_img_sig(name), sig):
+        return web.Response(status=403)
+    f = SUP_DIR / name
+    if not f.exists():
+        return web.Response(status=404)
+    return web.FileResponse(f, headers={"Cache-Control": "max-age=86400"})
 
 
 def sup_rows(uid, after=0):
-    return [{"id": r["id"], "f": r["frm"], "t": r["text"], "ts": int(r["ts"] * 1000)}
+    return [{"id": r["id"], "f": r["frm"], "t": r["text"], "ts": int(r["ts"] * 1000),
+             "img": f"/supimg/{r['img']}/{sup_img_sig(r['img'])}" if r["img"] else None}
             for r in q("SELECT * FROM sup_msg WHERE uid=? AND id>? ORDER BY id LIMIT 300", uid, after)]
+
+
+def sup_tpl():
+    r = q1("SELECT v FROM settings WHERE k='sup_tpl'")
+    return json.loads(r["v"]) if r else ["Assalomu alaykum! Savolingiz uchun rahmat 🙂",
+                                         "Web App → kerakli guruh → sozlamalar bo'limiga kiring.",
+                                         "Muammo hal bo'ldimi? Yana savol bo'lsa yozing."]
 
 
 def sup_kb(path, label):
@@ -3677,13 +3730,21 @@ def sup_kb(path, label):
 async def api_sup(request, user, body):
     """Foydalanuvchi tomoni: o'z suhbatini ko'rish va yozish."""
     uid, act = user["id"], body.get("act")
+    if act == "count":                       # 🎧 belgisi uchun — o'qilmagan javoblar soni (o'qilgan deb belgilamaydi)
+        r = {"ok": True, "n": q1("SELECT COUNT(*) n FROM sup_msg WHERE uid=? AND frm='a' AND useen=0", uid)["n"]}
+        if uid == OWNER_ID:
+            r["own"] = q1("SELECT COUNT(*) n FROM sup_msg WHERE frm='u' AND seen=0")["n"]
+        return jres(r)
     if act == "send":
         text = str(body.get("text") or "").strip()
-        if not text:
+        if not text and not body.get("img"):
             return jres({"ok": False, "error": "Bo'sh xabar"})
         if not once(("sup_rate", uid), 1.5):
             return jres({"ok": False, "error": "Biroz sekinroq 🙂"})
-        sup_add(uid, "u", text)          # faqat Web App — botga xabar yuborilmaydi
+        img = sup_save_img(body.get("img"))
+        if img is False:
+            return jres({"ok": False, "error": "Rasmni yuklab bo'lmadi"})
+        sup_add(uid, "u", text, img)     # faqat Web App — botga xabar yuborilmaydi
     ex("UPDATE sup_msg SET useen=1 WHERE uid=? AND frm='a'", uid)
     return jres({"ok": True, "msgs": sup_rows(uid, int(body.get("after") or 0))})
 
@@ -3692,6 +3753,10 @@ async def api_sup(request, user, body):
 async def api_owner_sup(request, user, body):
     """Ega tomoni: suhbatlar ro'yxati, bitta suhbat, javob yozish."""
     act = body.get("act")
+    if act == "tpl_save":
+        tpl = [str(x).strip()[:1000] for x in body.get("tpl") or [] if str(x).strip()][:30]
+        ex("INSERT OR REPLACE INTO settings(k, v) VALUES('sup_tpl', ?)", json.dumps(tpl, ensure_ascii=False))
+        return jres({"ok": True, "tpl": tpl})
     if act == "threads":
         rows = q("""SELECT m.uid, m.text, m.frm, m.ts,
                            (SELECT COUNT(*) FROM sup_msg x WHERE x.uid=m.uid AND x.frm='u' AND x.seen=0) unread
@@ -3701,21 +3766,73 @@ async def api_owner_sup(request, user, body):
             u = q1("SELECT name, username FROM users WHERE user_id=?", r["uid"])
             out.append({"uid": r["uid"], "n": (u["name"] if u else None) or str(r["uid"]), "u": u["username"] if u else None,
                         "t": r["text"], "f": r["frm"], "ts": int(r["ts"] * 1000), "unread": r["unread"], "ph": ph_url("u", r["uid"])})
-        return jres({"ok": True, "threads": out})
+        return jres({"ok": True, "threads": out, "tpl": sup_tpl()})
     try:
         uid = int(body.get("uid"))
     except (TypeError, ValueError):
         return jres({"ok": False, "error": "uid"}, 400)
     if act == "send":
         text = str(body.get("text") or "").strip()
-        if not text:
+        if not text and not body.get("img"):
             return jres({"ok": False, "error": "Bo'sh xabar"})
-        sup_add(uid, "a", text)          # faqat Web App — botga xabar yuborilmaydi
+        img = sup_save_img(body.get("img"))
+        if img is False:
+            return jres({"ok": False, "error": "Rasmni yuklab bo'lmadi"})
+        sup_add(uid, "a", text, img)     # faqat Web App — botga xabar yuborilmaydi
     ex("UPDATE sup_msg SET seen=1 WHERE uid=? AND frm='u'", uid)
     u = q1("SELECT name, username FROM users WHERE user_id=?", uid)
-    return jres({"ok": True, "msgs": sup_rows(uid, int(body.get("after") or 0)),
+    return jres({"ok": True, "msgs": sup_rows(uid, int(body.get("after") or 0)), "tpl": sup_tpl(),
                  "user": {"uid": uid, "n": (u["name"] if u else None) or str(uid), "u": u["username"] if u else None,
                           "ph": ph_url("u", uid)}})
+
+
+# ═══════════════════════ 🗂 Guruhlar katalogi ═══════════════════════
+CATS = ["Ta'lim", "IT va texnologiya", "Biznes", "Savdo va e'lonlar", "Yangiliklar", "Muloqot", "Sport", "O'yinlar",
+        "Din", "Sog'liq", "Hudud", "Boshqa"]
+
+
+def cat_view(r):
+    return {"id": r["chat_id"], "name": r["title"], "mem": r["mem"] or 0, "type": r["type"], "cat": r["cat"],
+            "d": r["descr"], "link": r["link"], "ph": ph_url("c", r["chat_id"]), "added": int(r["added"] * 1000)}
+
+
+@need_auth
+async def api_cat(request, user, body):
+    uid, act = user["id"], body.get("act")
+    if act in ("add", "del"):
+        try:
+            gid = int(body.get("gid"))
+        except (TypeError, ValueError):
+            return jres({"ok": False, "error": "Guruh tanlanmagan"})
+        if not await can(uid, gid):
+            return jres({"ok": False, "error": "Faqat shu guruh adminlari qila oladi"}, 403)
+        if act == "del":
+            ex("DELETE FROM catalog WHERE chat_id=?", gid)
+            return jres({"ok": True})
+        g = q1("SELECT * FROM groups WHERE chat_id=? AND active=1", gid)
+        if not g:
+            return jres({"ok": False, "error": "Bot bu guruhda emas"})
+        c = str(body.get("cat") or "")
+        if c not in CATS:
+            return jres({"ok": False, "error": "Toifani tanlang"})
+        d = " ".join(str(body.get("d") or "").split())[:160]
+        if len(d) < 10:
+            return jres({"ok": False, "error": "Tavsif kamida 10 ta harf bo'lsin"})
+        link = f"https://t.me/{g['username']}" if g["username"] else None
+        if not link:
+            old = q1("SELECT link FROM catalog WHERE chat_id=?", gid)
+            link = old["link"] if old and old["link"] else None
+        if not link:
+            try:
+                link = (await bot.create_chat_invite_link(gid, name="Yordamchi: katalog")).invite_link
+            except Exception:
+                return jres({"ok": False, "error": "Botga «Havola orqali taklif qilish» huquqini bering"})
+        ex("INSERT OR REPLACE INTO catalog VALUES(?,?,?,?,?,?)", gid, c, d, link, time.time(), uid)
+        return jres({"ok": True})
+    rows = q("""SELECT c.*, g.title, g.mem, g.type FROM catalog c JOIN groups g ON g.chat_id=c.chat_id
+                WHERE g.active=1 ORDER BY g.mem DESC LIMIT 500""")
+    mine = await my_groups(uid) if body.get("mine") else []
+    return jres({"ok": True, "cats": CATS, "items": [cat_view(r) for r in rows], "mine": mine})
 
 
 def make_app():
@@ -3725,13 +3842,14 @@ def make_app():
                      ("action", api_action), ("owner/js", api_owner_js), ("owner/state", api_owner_state),
                      ("owner/save", api_owner_save), ("ask", api_ask),
                      ("owner/leave", api_owner_leave), ("owner/backup", api_owner_backup),
-                     ("sup", api_sup), ("owner/sup", api_owner_sup)):
+                     ("sup", api_sup), ("owner/sup", api_owner_sup), ("cat", api_cat)):
         app.router.add_post(f"/api/{path}", fn)
     if AH:
         AH.routes(app, need_auth, jres)
     app.router.add_get(r"/emoji/{eid:\d+}", lambda r: PE_APP.file_response(bot, r.match_info["eid"]))
     app.router.add_get("/health", lambda r: web.Response(text="ok"))
     app.router.add_get(r"/ph/{kind}/{oid:-?\d+}/{sig}", api_photo)
+    app.router.add_get(r"/supimg/{name}/{sig}", api_sup_img)
     return app
 
 
