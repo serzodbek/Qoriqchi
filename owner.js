@@ -4,7 +4,7 @@
   const Q = window.QR, { $, esc, N } = Q;
   const DEMO_STATE = {
     stats: { users: 1842, users_today: 37, blocked: 64, groups: 126, channels: 18, members: 284310, pro: 23, refs: 412,
-             spam_today: 958, ah: { acc: 41, run: 17 }, st_acc: 2 },
+             spam_today: 958, ah: { acc: 41, run: 17 }, st_acc: 2, sup_unread: 1 },
     settings: { bot_name: "Yordamchi", guides_text: "🎬 <b>Video qo'llanmalar</b>\n\nKerakli bo'limni tanlang — qo'llanma kanalimizda ochiladi 👇",
       guides: [{ t: "🛡 Himoyani sozlash", u: "https://t.me/Yordamchi_qollanma/2" }, { t: "📢 Majburiy obuna ulash", u: "https://t.me/Yordamchi_qollanma/3" },
                { t: "📥 Zayavkalarni qabul qilish", u: "https://t.me/Yordamchi_qollanma/4" }], features: ["⚡ Guruhingizni to'liq boshqarish", "🛡 Spam va reklamadan himoya",
@@ -35,7 +35,11 @@
       <section class="page" id="own"><h1 class="h1">👑 Ega paneli</h1><p class="lead">Faqat sizga ko'rinadi</p><div id="owB"></div></section>
       <section class="page" id="ownMsg"><h1 class="h1">Xabar yuborish</h1><p class="lead">Botda tayyorlanadi — rasm, premium emoji, tugmalar bilan</p><div id="owM"></div></section>
       <section class="page" id="ownGr"><h1 class="h1">Guruhlar</h1><p class="lead">Bot qo'shilgan guruh va kanallar</p><div id="owG"></div></section>
-      <section class="page" id="ownSet"><h1 class="h1">Sozlamalar</h1><p class="lead">/start, bot xabarlari va qo'llanmalar</p><div id="owS"></div></section>`);
+      <section class="page" id="ownSet"><h1 class="h1">Sozlamalar</h1><p class="lead">/start, bot xabarlari va qo'llanmalar</p><div id="owS"></div></section>
+      <section class="page sub" id="ownSup"><div class="ph"><button class="back" id="osBack">‹</button><div><h1 id="osH">🎧 Support</h1><p id="osP">Foydalanuvchilar savollari</p></div></div>
+        <div id="osL"></div><div class="supc" id="osC"><textarea id="osT" rows="1" maxlength="2000" placeholder="Javob yozing…"></textarea><button id="osS" aria-label="Yuborish">➤</button></div></section>`);
+    $("osBack").onclick = () => { if (curU) { curU = null; drawSup(); } else Q.go("own"); };
+    Q.supBind($("osT"), $("osS"), supSend);
     document.querySelector("nav").insertAdjacentHTML("beforeend", `<div class="n" id="navO">
       <button data-p="home" class="bk">${svg("home")}Bosh sahifa</button><button data-p="own">${svg("panel")}Panel</button>
       <button data-p="ownMsg">${svg("msg")}Xabar</button><button data-p="ownGr">${svg("gr")}Guruhlar</button><button data-p="ownSet">${svg("set")}Sozlamalar</button></div>`);
@@ -56,6 +60,7 @@
       </div>
       <div class="sec">Tezkor amallar</div>
       <button class="bcard" data-to="ownMsg"><div class="ic i2">📨</div><div class="x"><b>Xabar yuborish</b><small>Foydalanuvchilarga yoki barcha guruhlarga</small></div><span class="chev">›</span></button>
+      <button class="bcard" data-to="ownSup"><div class="ic i6">🎧</div><div class="x"><b>Support</b><small>${s.sup_unread ? `${N(s.sup_unread)} ta yangi xabar` : "Foydalanuvchilar savollari"}</small></div>${s.sup_unread ? `<span class="n" style="color:var(--bad)">${N(s.sup_unread)}</span>` : `<span class="chev">›</span>`}</button>
       <button class="bcard" data-to="ownSet"><div class="ic i5">✏️</div><div class="x"><b>Bot matnlari</b><small>/start, kutib olish, zayavka xabarlari</small></div><span class="chev">›</span></button>
       <button class="bcard" id="oSt"><div class="ic i4">📊</div><div class="x"><b>/stats akkauntlari</b><small>${s.st_acc ? `${s.st_acc} ta texnik akkaunt ishlayapti` : "Ulanmagan — Avto xabar → Akkaunt bo'limida ulang"}</small></div><span class="n" style="color:${s.st_acc ? "var(--ok)" : "var(--bad)"}">${s.st_acc || 0}/3</span></button>
       <button class="bcard" id="oBak"><div class="ic i3">📦</div><div class="x"><b>Zaxira nusxa</b><small>Bazani fayl qilib botga yuborish</small></div><span class="chev">›</span></button>
@@ -164,10 +169,54 @@
     };
   }
 
-  function draw(p) { if (!S) return; ({ own: drawPanel, ownMsg: drawMsg, ownGr: drawGr, ownSet: drawSet })[p]?.(); }
+  /* ── 🎧 Support: suhbatlar va javob ── */
+  let curU = null, OSM = [], OUSER = null, osT = null;
+  const DEMO_SUP = [{ uid: 501, n: "Aziz", u: "aziz_uz", t: "Majburiy obunani qanday yoqaman?", f: "u", ts: Date.now() - 6e5, unread: 1 },
+                    { uid: 502, n: "Madina", u: null, t: "Rahmat, ishladi!", f: "u", ts: Date.now() - 864e5, unread: 0 }];
+  async function drawSup() {
+    $("osC").style.display = curU ? "" : "none";
+    if (curU) return drawThread();
+    $("osH").textContent = "🎧 Support"; $("osP").textContent = "Foydalanuvchilar savollari";
+    let th = DEMO_SUP;
+    if (!Q.DEMO) { const r = await Q.API("owner/sup", { act: "threads" }); if (!r.ok) return Q.toast("❌ Yuklab bo'lmadi"); th = r.threads; }
+    if (curU || Q.page !== "ownSup") return;
+    $("osL").innerHTML = th.length ? `<div class="card" style="padding:4px 14px">${th.map(x => `
+      <button class="lb" data-u="${x.uid}" style="width:100%;text-align:left;background:none;border:0;color:inherit;padding:10px 0;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line)">
+        ${Q.av(x.n, "ga", x.ph)}<div style="flex:1;min-width:0"><b style="display:block">${esc(x.n)}${x.u ? ` <small style="color:var(--muted);font-weight:500">@${esc(x.u)}</small>` : ""}</b>
+        <small style="display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x.f === "a" ? "Siz: " : ""}${esc(x.t)}</small></div>
+        <div style="text-align:right"><small style="color:var(--muted)">${Q.ago(Math.max(0, Math.floor((Date.now() - x.ts) / 6e4)))}</small>${x.unread ? `<div><span style="display:inline-block;min-width:20px;padding:1px 6px;border-radius:99px;background:var(--p);color:#fff;font-size:11.5px;font-weight:700;text-align:center">${x.unread}</span></div>` : ""}</div>
+      </button>`).join("")}</div>` : `<div class="card"><p class="hint" style="text-align:center;padding:18px 0">📭 Hali savollar yo'q</p></div>`;
+    $("osL").querySelectorAll("[data-u]").forEach(b => b.onclick = () => openThread(+b.dataset.u));
+  }
+  function openThread(uid) { curU = uid; OSM = []; OUSER = null; $("osL").innerHTML = ""; drawSup(); }
+  function paint() {
+    const u = OUSER || { n: String(curU) };
+    $("osH").textContent = u.n; $("osP").textContent = u.u ? "@" + u.u : "ID: " + curU;
+    $("osL").innerHTML = `<div class="chat">${Q.chatHTML(OSM, "a", "")}</div>`; window.scrollTo(0, document.body.scrollHeight);
+  }
+  async function pull() {
+    if (Q.DEMO) { if (!OSM.length) { const d = DEMO_SUP.find(x => x.uid === curU) || DEMO_SUP[0]; OUSER = d; OSM = [{ id: 1, f: "u", t: d.t, ts: d.ts }]; paint(); } return; }
+    const after = OSM.length ? OSM[OSM.length - 1].id : 0, r = await Q.API("owner/sup", { act: "get", uid: curU, after });
+    if (!r.ok || !curU) return; OUSER = r.user;
+    if (r.msgs.length || !after) { OSM = OSM.concat(r.msgs); paint(); }
+  }
+  async function drawThread() {
+    paint(); await pull(); clearInterval(osT);
+    osT = setInterval(() => { if (Q.page !== "ownSup" || !curU) return clearInterval(osT); pull(); }, 5000);
+  }
+  async function supSend(t) {
+    if (!curU) return false;
+    if (Q.DEMO) { OSM.push({ id: OSM.length + 1, f: "a", t, ts: Date.now() }); paint(); return true; }
+    const after = OSM.length ? OSM[OSM.length - 1].id : 0, r = await Q.API("owner/sup", { act: "send", uid: curU, text: t, after });
+    if (!r.ok) { Q.toast("❌ " + (r.error || "Yuborilmadi")); return false; }
+    OSM = OSM.concat(r.msgs); paint(); if (r.warn) Q.toast("⚠️ " + r.warn); return true;
+  }
+
+  function draw(p) { if (!S) return; ({ own: drawPanel, ownMsg: drawMsg, ownGr: drawGr, ownSet: drawSet, ownSup: drawSup })[p]?.(); }
 
   window.OWNER = {
     draw,
+    sup(uid) { ensure(); curU = uid || null; Q.go("ownSup"); },
     async open() {
       ensure();
       if (!S) {

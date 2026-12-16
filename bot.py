@@ -135,6 +135,9 @@ CREATE TABLE IF NOT EXISTS deletes(chat_id INTEGER, msg_id INTEGER, at REAL, PRI
 CREATE TABLE IF NOT EXISTS st_share(id TEXT PRIMARY KEY, uid INTEGER, fid TEXT, cap TEXT, at REAL, cid INTEGER, data TEXT, theme TEXT);
 CREATE TABLE IF NOT EXISTS st_pref(uid INTEGER PRIMARY KEY, theme TEXT);
 CREATE TABLE IF NOT EXISTS sup_map(mid INTEGER PRIMARY KEY, uid INTEGER, ts REAL);
+CREATE TABLE IF NOT EXISTS sup_msg(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, frm TEXT, text TEXT, ts REAL,
+                                   seen INTEGER DEFAULT 0, useen INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS sup_msg_uid ON sup_msg(uid, id);
 CREATE INDEX IF NOT EXISTS logs_chat ON logs(chat_id, ts);
 CREATE INDEX IF NOT EXISTS notifs_chat ON notifs(chat_id, ts);
 """)
@@ -2642,6 +2645,7 @@ async def sup_in(msg: Message):
     except Exception as e:
         log.warning("support: %r", e)
         return await msg.answer("❗ Hozir yuborib bo'lmadi, birozdan keyin qayta urinib ko'ring.")
+    sup_add(u.id, "u", msg.text or msg.caption or "📎 Media xabar (botda)")
     ask_set(u.id, k="sup")                     # keyingi xabarlar ham supportga ketadi
     if once(("sup_ok", u.id), 30):
         await msg.answer("✅ <b>Xabaringiz supportga yuborildi.</b>\nJavobni shu chatda olasiz.",
@@ -2658,6 +2662,7 @@ async def sup_reply(msg: Message, to):
         _ask.pop(msg.from_user.id, None)
         return await msg.answer(f"❗ Yuborilmadi — foydalanuvchi botni bloklagan bo'lishi mumkin.\n<code>{html.escape(str(e)[:150])}</code>")
     _ask.pop(msg.from_user.id, None)
+    sup_add(to, "a", msg.text or msg.caption or "📎 Media javob (botda)")
     await msg.answer("✅ Javob anonim yuborildi.")
 
 
@@ -3318,7 +3323,8 @@ async def api_state(request, user, body):
              for g in groups if g["type"] == "channel"]
     return jres({"ok": True, "groups": groups, "posts": posts, "bot": BOT_USERNAME, "emoji": PE_APP.map, "chans": chans,
                  "status": status, "volume": HAS_VOLUME, "tpl": templates(),
-                 "me": {"owner": uid == OWNER_ID, "lang": user_lang(uid), "ph": ph_url("u", uid), "refs": me["refs"], "refs_total": me["refs_total"],
+                 "me": {"owner": uid == OWNER_ID, "lang": user_lang(uid), "ph": ph_url("u", uid),
+                        "sup_unread": q1("SELECT COUNT(*) n FROM sup_msg WHERE uid=? AND frm='a' AND useen=0", uid)["n"], "refs": me["refs"], "refs_total": me["refs_total"],
                         "need": REF_NEED, "pro_until": (me["pro_until"] or 0) * 1000, "notif_seen": me["notif_seen"] * 1000},
                  "notifs": [{**n, "ts": n["ts"] * 1000} for n in notifs],
                  "ah": ah_with_ph(AH.state(uid)) if AH else {"enabled": False}})
@@ -3502,7 +3508,8 @@ async def api_owner_state(request, user, body):
         "refs": q1("SELECT COALESCE(SUM(refs_total),0) n FROM users")["n"],
         "spam_today": q1("SELECT COALESCE(SUM(spam),0) n FROM stats WHERE day=?", today())["n"],
         "ah": AH.counts() if AH else {"acc": 0, "run": 0},
-        "st_acc": len([x for x in AH.accs(OWNER_ID, alive=True) if x["status"] == "ok"]) if AH else 0},
+        "st_acc": len([x for x in AH.accs(OWNER_ID, alive=True) if x["status"] == "ok"]) if AH else 0,
+        "sup_unread": n("SELECT COUNT(*) n FROM sup_msg WHERE frm='u' AND seen=0")},
         "settings": {k: sget(k) for k in DEFAULTS},
 
         "groups": groups, "volume": HAS_VOLUME})
@@ -3647,13 +3654,90 @@ async def index(request):
 AH = None   # Avto xabar (userbot.py)
 
 
+# ═══════════════════════ 🎧 Support (Web App ichida suhbat) ═══════════════════════
+SUP_MAX = 2000
+
+
+def sup_add(uid, frm, text):
+    ex("INSERT INTO sup_msg(uid, frm, text, ts, seen, useen) VALUES(?,?,?,?,?,?)",
+       uid, frm, text[:SUP_MAX], time.time(), 1 if frm == "a" else 0, 1 if frm == "u" else 0)
+
+
+def sup_rows(uid, after=0):
+    return [{"id": r["id"], "f": r["frm"], "t": r["text"], "ts": int(r["ts"] * 1000)}
+            for r in q("SELECT * FROM sup_msg WHERE uid=? AND id>? ORDER BY id LIMIT 300", uid, after)]
+
+
+def sup_kb(path, label):
+    return InlineKeyboardMarkup(inline_keyboard=[[btn(label, "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?{path}"))]])
+
+
+@need_auth
+async def api_sup(request, user, body):
+    """Foydalanuvchi tomoni: o'z suhbatini ko'rish va yozish."""
+    uid, act = user["id"], body.get("act")
+    if act == "send":
+        text = str(body.get("text") or "").strip()
+        if not text:
+            return jres({"ok": False, "error": "Bo'sh xabar"})
+        if not once(("sup_rate", uid), 1.5):
+            return jres({"ok": False, "error": "Biroz sekinroq 🙂"})
+        sup_add(uid, "u", text)
+        name = html.escape(user.get("first_name") or "Foydalanuvchi")
+        un = f" · @{html.escape(user['username'])}" if user.get("username") else ""
+        try:
+            await bot.send_message(OWNER_ID, f"🎧 <b>Support</b> · {name}{un}\n🆔 <code>{uid}</code>\n\n{html.escape(text[:1500])}",
+                                   reply_markup=sup_kb(f"sup={uid}", "💬 Web App'da javob berish"))
+        except Exception as e:
+            log.warning("support xabari: %r", e)
+    ex("UPDATE sup_msg SET useen=1 WHERE uid=? AND frm='a'", uid)
+    return jres({"ok": True, "msgs": sup_rows(uid, int(body.get("after") or 0))})
+
+
+@owner_only
+async def api_owner_sup(request, user, body):
+    """Ega tomoni: suhbatlar ro'yxati, bitta suhbat, javob yozish."""
+    act = body.get("act")
+    if act == "threads":
+        rows = q("""SELECT m.uid, m.text, m.frm, m.ts,
+                           (SELECT COUNT(*) FROM sup_msg x WHERE x.uid=m.uid AND x.frm='u' AND x.seen=0) unread
+                    FROM sup_msg m WHERE m.id IN (SELECT MAX(id) FROM sup_msg GROUP BY uid) ORDER BY m.id DESC LIMIT 200""")
+        out = []
+        for r in rows:
+            u = q1("SELECT name, username FROM users WHERE user_id=?", r["uid"])
+            out.append({"uid": r["uid"], "n": (u["name"] if u else None) or str(r["uid"]), "u": u["username"] if u else None,
+                        "t": r["text"], "f": r["frm"], "ts": int(r["ts"] * 1000), "unread": r["unread"], "ph": ph_url("u", r["uid"])})
+        return jres({"ok": True, "threads": out})
+    try:
+        uid = int(body.get("uid"))
+    except (TypeError, ValueError):
+        return jres({"ok": False, "error": "uid"}, 400)
+    if act == "send":
+        text = str(body.get("text") or "").strip()
+        if not text:
+            return jres({"ok": False, "error": "Bo'sh xabar"})
+        sup_add(uid, "a", text)
+        try:
+            await bot.send_message(uid, f"🎧 <b>Support javobi:</b>\n\n{html.escape(text[:3500])}",
+                                   reply_markup=sup_kb("p=sup", "💬 Suhbatni ochish"))
+        except Exception as e:
+            return jres({"ok": True, "warn": "Foydalanuvchiga bildirishnoma bormadi (botni bloklagan bo'lishi mumkin)",
+                         "msgs": sup_rows(uid, int(body.get("after") or 0))})
+    ex("UPDATE sup_msg SET seen=1 WHERE uid=? AND frm='u'", uid)
+    u = q1("SELECT name, username FROM users WHERE user_id=?", uid)
+    return jres({"ok": True, "msgs": sup_rows(uid, int(body.get("after") or 0)),
+                 "user": {"uid": uid, "n": (u["name"] if u else None) or str(uid), "u": u["username"] if u else None,
+                          "ph": ph_url("u", uid)}})
+
+
 def make_app():
     app = web.Application(client_max_size=2 * 1024 * 1024)
     app.router.add_get("/", index)
     for path, fn in (("state", api_state), ("group", api_group), ("save", api_save), ("posts", api_posts),
                      ("action", api_action), ("owner/js", api_owner_js), ("owner/state", api_owner_state),
                      ("owner/save", api_owner_save), ("ask", api_ask),
-                     ("owner/leave", api_owner_leave), ("owner/backup", api_owner_backup)):
+                     ("owner/leave", api_owner_leave), ("owner/backup", api_owner_backup),
+                     ("sup", api_sup), ("owner/sup", api_owner_sup)):
         app.router.add_post(f"/api/{path}", fn)
     if AH:
         AH.routes(app, need_auth, jres)
