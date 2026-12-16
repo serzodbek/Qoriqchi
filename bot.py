@@ -3283,7 +3283,6 @@ def templates():
     return {k: sget(k) for k in ("bot_name", "txt_force", "txt_wel", "txt_join_ok", "txt_captcha", "txt_quiz")}
 
 
-@need_auth
 def ah_with_ph(st):
     for x in st.get("groups") or []:
         if isinstance(x, dict) and x.get("id"):
@@ -3291,6 +3290,7 @@ def ah_with_ph(st):
     return st
 
 
+@need_auth
 async def api_state(request, user, body):
     uid = user["id"]
     if not q1("SELECT 1 FROM users WHERE user_id=?", uid):
