@@ -217,7 +217,7 @@
     $("ocF").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { ocF = b.dataset.f; drawCat(); });
     const L = OC.filter(x => ocF === "ver" ? x.ver : x.st === ocF);
     $("ocL").innerHTML = L.length ? L.map(x => `<div class="ci" style="align-items:flex-start;flex-wrap:wrap">${Q.av(x.name, "ga", x.ph)}
-        <div class="x"><b>${esc(x.name)}${x.ver ? Q.VB : ""}</b><em>${esc(x.cat)} · ${N(x.mem)} a'zo · 📈 ${N(x.joins || 0)} katalogdan</em><small>${esc(x.d)}</small></div>
+        <div class="x"><b class="nm"><span class="t">${esc(x.name)}</span>${x.ver ? Q.VB : ""}</b><em>${esc(x.cat)} · ${N(x.mem)} a'zo · 📈 ${N(x.joins || 0)} katalogdan</em><small>${esc(x.d)}</small></div>
         <div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
           ${x.st !== "ok" ? `<button class="btn sm" data-a="ok" data-g="${x.id}">✅ Tasdiqlash</button>` : ""}
           ${x.st !== "no" ? `<button class="btn sm gh" data-a="no" data-g="${x.id}">❌ Rad etish</button>` : ""}
