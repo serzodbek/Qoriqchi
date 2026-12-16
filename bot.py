@@ -915,6 +915,9 @@ async def welcome(chat, u):
     bg(later_delete(chat.id, m.message_id, 300))
 
 
+CMD_PREFIX = "/."                      # guruh buyruqlari: /ban va .ban — ikkalasi ham ishlaydi
+
+
 @dp.message(F.migrate_to_chat_id)
 async def on_migrate(msg: Message):
     migrate_group(msg.chat.id, msg.migrate_to_chat_id)
@@ -1312,7 +1315,7 @@ async def do_warn(chat_id, uid, name, delta):
     return max(0, w)
 
 
-@dp.message(GROUPS, Command("ban"))
+@dp.message(GROUPS, Command("ban", prefix=CMD_PREFIX))
 async def cmd_ban(msg: Message):
     t = await admin_target(msg)
     if not t:
@@ -1330,7 +1333,7 @@ async def cmd_ban(msg: Message):
         await reply_tmp(msg, "❗ Botda a'zolarni chiqarish huquqi yo'q.")
 
 
-@dp.message(GROUPS, Command("unban"))
+@dp.message(GROUPS, Command("unban", prefix=CMD_PREFIX))
 async def cmd_unban(msg: Message, command: CommandObject):
     if not await check_right(msg, "can_restrict_members"):
         return
@@ -1349,7 +1352,7 @@ async def cmd_unban(msg: Message, command: CommandObject):
         await reply_tmp(msg, "❗ Bajarib bo'lmadi.")
 
 
-@dp.message(GROUPS, Command("mute"))
+@dp.message(GROUPS, Command("mute", prefix=CMD_PREFIX))
 async def cmd_mute(msg: Message, command: CommandObject):
     t = await admin_target(msg)
     if not t or not hasattr(t, "first_name"):
@@ -1364,7 +1367,7 @@ async def cmd_mute(msg: Message, command: CommandObject):
         await reply_tmp(msg, "❗ Botda a'zolarni cheklash huquqi yo'q.")
 
 
-@dp.message(GROUPS, Command("unmute"))
+@dp.message(GROUPS, Command("unmute", prefix=CMD_PREFIX))
 async def cmd_unmute(msg: Message):
     t = await admin_target(msg)
     if t and hasattr(t, "first_name"):
@@ -1387,7 +1390,7 @@ async def warn_apply(chat_id, uid, name, adm_html, why=""):
     return t_warn(uid, name, w, adm_html, why), mod_kb("➖ Unwarn", f"md:unwarn:{uid}")
 
 
-@dp.message(GROUPS, Command("warn"))
+@dp.message(GROUPS, Command("warn", prefix=CMD_PREFIX))
 async def cmd_warn(msg: Message, command: CommandObject):
     t = await admin_target(msg)
     if not t or not hasattr(t, "first_name"):
@@ -1396,7 +1399,7 @@ async def cmd_warn(msg: Message, command: CommandObject):
     await mod_send(msg, txt, kb)
 
 
-@dp.message(GROUPS, Command("unwarn"))
+@dp.message(GROUPS, Command("unwarn", prefix=CMD_PREFIX))
 async def cmd_unwarn(msg: Message):
     t = await admin_target(msg)
     if not t or not hasattr(t, "first_name"):
@@ -1466,7 +1469,7 @@ async def mod_button(cb: CallbackQuery):
     await cb.answer("✅ Bajarildi")
 
 
-@dp.message(GROUPS, Command("report"))
+@dp.message(GROUPS, Command("report", prefix=CMD_PREFIX))
 async def cmd_report(msg: Message):
     r = msg.reply_to_message
     await delete(msg, spam=False)
@@ -1493,7 +1496,7 @@ async def need_admin(msg: Message, need_reply=True, right=None):
     return True
 
 
-@dp.message(GROUPS, Command("del"))
+@dp.message(GROUPS, Command("del", prefix=CMD_PREFIX))
 async def cmd_del(msg: Message):
     if not await need_admin(msg, right="can_delete_messages"):
         return
@@ -1504,7 +1507,7 @@ async def cmd_del(msg: Message):
     await delete(msg, spam=False)
 
 
-@dp.message(GROUPS, Command("pin"))
+@dp.message(GROUPS, Command("pin", prefix=CMD_PREFIX))
 async def cmd_pin(msg: Message):
     if not await need_admin(msg, right="can_pin_messages"):
         return
@@ -1541,7 +1544,7 @@ async def pin_answer(cb: CallbackQuery):
         pass
 
 
-@dp.message(GROUPS, Command("unpin"))
+@dp.message(GROUPS, Command("unpin", prefix=CMD_PREFIX))
 async def cmd_unpin(msg: Message):
     if not await need_admin(msg, need_reply=False, right="can_pin_messages"):
         return
@@ -1583,7 +1586,7 @@ async def unlock_chat(chat_id, by_timer=False):
         return False
 
 
-@dp.message(GROUPS, Command("lock"))
+@dp.message(GROUPS, Command("lock", prefix=CMD_PREFIX))
 async def cmd_lock(msg: Message, command: CommandObject):
     if not await need_admin(msg, need_reply=False, right="can_change_info"):
         return
@@ -1606,7 +1609,7 @@ async def cmd_lock(msg: Message, command: CommandObject):
     await mod_send(msg, t_lock(dur, who(msg.from_user)), mod_kb("↩️ Bekor qilish", "md:unlock:0"))
 
 
-@dp.message(GROUPS, Command("unlock"))
+@dp.message(GROUPS, Command("unlock", prefix=CMD_PREFIX))
 async def cmd_unlock(msg: Message):
     if not await need_admin(msg, need_reply=False, right="can_change_info"):
         return
@@ -1635,7 +1638,7 @@ async def lock_loop():
         await asyncio.sleep(30)
 
 
-@dp.message(GROUPS, Command("rules", "qoidalar"))
+@dp.message(GROUPS, Command("rules", "qoidalar", prefix=CMD_PREFIX))
 async def rules_cmd(msg: Message):
     r = cfg(msg.chat.id)["rules"].strip()
     await msg.reply("📜 <b>Guruh qoidalari</b>\n\n" + html.escape(r) if r else "Qoidalar hali yozilmagan.")
@@ -1697,7 +1700,7 @@ async def dm_reply(msg: Message, dm_text, what, deep):
         pass
 
 
-@dp.message(GROUPS, Command("me", "men"))
+@dp.message(GROUPS, Command("me", "men", prefix=CMD_PREFIX))
 async def cmd_me(msg: Message):
     asker = msg.from_user
     target, adm = asker, False
@@ -1735,7 +1738,7 @@ def top_text(chat_id, uid, n=20):
     return "\n".join(lines)
 
 
-@dp.message(GROUPS, Command("top"))
+@dp.message(GROUPS, Command("top", prefix=CMD_PREFIX))
 async def cmd_top(msg: Message):
     rows = top_rows(msg.chat.id, 5)
     body = "\n".join(f"{MEDAL[i] if i < 3 else f'{i + 1}.'} {html.escape(r['name'] or '?')} — <b>{r['cnt']}</b>"
@@ -1772,7 +1775,7 @@ def stat_text(chat_id):
         "🏆 Eng faollar: " + (", ".join(html.escape(r["name"] or "?") for r in top) or "—")])
 
 
-@dp.message(GROUPS, Command("stat"))
+@dp.message(GROUPS, Command("stat", prefix=CMD_PREFIX))
 async def cmd_stat(msg: Message):
     if not await is_admin(msg.chat.id, msg.from_user.id):
         return await reply_tmp(msg, "⛔ Statistika faqat adminlar uchun.", 15)
@@ -1787,15 +1790,64 @@ def id_text(u):
             f"🆔 ID: <code>{u.id}</code>")
 
 
-@dp.message(GROUPS, Command("id"))
-async def cmd_id(msg: Message):
+def chat_id_text(c, label="📢 Kanal"):
+    return (f"{label}: <b>{html.escape(c.title or '—')}</b>\n"
+            f"🔗 Username: {'@' + html.escape(c.username) if getattr(c, 'username', None) else 'yo‘q'}\n"
+            f"🆔 ID: <code>{c.id}</code>")
+
+
+def reply_id_text(msg: Message):
+    """/id — reply qilingan xabar egasi (odam, kanal, anonim admin yoki forward muallifi)."""
     r = msg.reply_to_message
-    other = r.from_user if r and r.from_user and r.from_user.id != msg.from_user.id else None
+    # forum mavzusidagi «mavzu boshi» haqiqiy reply emas
+    if r and msg.is_topic_message and r.forum_topic_created:
+        r = None
+    if not r:
+        for e in msg.entities or []:              # /id @username yoki ismga bosiladigan belgi (text_mention)
+            if e.type == "text_mention" and e.user:
+                return id_text(e.user)
+        arg = (msg.text or "").split(maxsplit=1)[1].strip() if len((msg.text or "").split()) > 1 else ""
+        if arg.startswith("@") and len(arg) > 2:
+            un = arg[1:].lower()
+            row = (q1("SELECT user_id, name, username FROM members WHERE chat_id=? AND lower(username)=?", msg.chat.id, un)
+                   or q1("SELECT user_id, name, username FROM users WHERE lower(username)=?", un))
+            if not row:
+                return (f"🔎 {html.escape(arg)} topilmadi.\nBot faqat guruhda yozgan yoki botga kirgan odamlarni biladi. "
+                        "Uning xabariga reply qilib /id yozing.")
+            return (f"👤 Profil: <b>{html.escape(row['name'] or arg)}</b>\n🔗 Username: @{html.escape(row['username'])}\n"
+                    f"🆔 ID: <code>{row['user_id']}</code>")
+        if msg.sender_chat:                       # anonim admin yoki kanal nomidan yozilgan
+            return chat_id_text(msg.sender_chat, "👥 Guruh" if msg.sender_chat.id == msg.chat.id else "📢 Kanal")
+        return id_text(msg.from_user)
+    parts = []
+    if r.sender_chat:                             # kanal posti yoki anonim admin xabari
+        parts.append(chat_id_text(r.sender_chat, "👥 Guruh (anonim admin)" if r.sender_chat.id == msg.chat.id else "📢 Kanal"))
+    elif r.from_user:
+        parts.append(id_text(r.from_user))
+    o = r.forward_origin
+    if o is not None:                             # forward qilingan xabar — asl muallif
+        if getattr(o, "sender_user", None):
+            parts.append("↪️ <b>Asl muallif</b>\n" + id_text(o.sender_user))
+        elif getattr(o, "chat", None) or getattr(o, "sender_chat", None):
+            parts.append("↪️ <b>Asl manba</b>\n" + chat_id_text(getattr(o, "chat", None) or o.sender_chat))
+        elif getattr(o, "sender_user_name", None):
+            parts.append(f"↪️ Asl muallif: <b>{html.escape(o.sender_user_name)}</b>\n🔒 ID yashirilgan (maxfiylik sozlamasi)")
+    return "\n\n".join(parts) or id_text(msg.from_user)
+
+
+@dp.message(GROUPS, Command("id", prefix=CMD_PREFIX))
+async def cmd_id(msg: Message):
+    txt = reply_id_text(msg)
     try:
-        m = await msg.reply(id_text(other or msg.from_user))
-        del_later(msg.chat.id, m.message_id, INFO_TTL)
-    except Exception:
-        pass
+        m = await msg.reply(txt)
+    except Exception as e:
+        log.warning("/id: %r", e)
+        try:
+            m = await bot.send_message(msg.chat.id, txt, message_thread_id=msg.message_thread_id)
+        except Exception as e2:
+            log.warning("/id (2): %r", e2)
+            return
+    del_later(msg.chat.id, m.message_id, INFO_TTL)
 
 
 # ── 🚨 @admins — adminlarni chaqirish

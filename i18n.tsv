@@ -536,3 +536,11 @@ Support javobi:	Ответ поддержки:	Support reply:
 Javob yozish	Ответить	Reply
 Xabaringizni yozing	Напишите сообщение	Write your message
 Hozir yuborib bo'lmadi, birozdan keyin qayta urinib ko'ring.	Сейчас не удалось отправить, попробуйте позже.	Couldn't send right now, please try again later.
+Kanal	Канал	Channel
+Guruh (anonim admin)	Группа (анонимный админ)	Group (anonymous admin)
+Asl muallif	Автор оригинала	Original author
+Asl manba	Источник	Original source
+ID yashirilgan (maxfiylik sozlamasi)	ID скрыт (настройки приватности)	ID hidden (privacy settings)
+topilmadi.	не найден.	not found.
+Bot faqat guruhda yozgan yoki botga kirgan odamlarni biladi.	Бот знает только тех, кто писал в группе или заходил в бота.	The bot only knows people who wrote in the group or opened the bot.
+Uning xabariga reply qilib /id yozing.	Ответьте на его сообщение командой /id.	Reply to their message with /id.
