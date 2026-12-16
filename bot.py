@@ -3324,7 +3324,8 @@ async def api_state(request, user, body):
     return jres({"ok": True, "groups": groups, "posts": posts, "bot": BOT_USERNAME, "emoji": PE_APP.map, "chans": chans,
                  "status": status, "volume": HAS_VOLUME, "tpl": templates(),
                  "me": {"owner": uid == OWNER_ID, "lang": user_lang(uid), "ph": ph_url("u", uid),
-                        "sup_unread": q1("SELECT COUNT(*) n FROM sup_msg WHERE uid=? AND frm='a' AND useen=0", uid)["n"], "refs": me["refs"], "refs_total": me["refs_total"],
+                        "sup_unread": q1("SELECT COUNT(*) n FROM sup_msg WHERE uid=? AND frm='a' AND useen=0", uid)["n"],
+                        "sup_new": q1("SELECT COUNT(*) n FROM sup_msg WHERE frm='u' AND seen=0")["n"] if uid == OWNER_ID else 0, "refs": me["refs"], "refs_total": me["refs_total"],
                         "need": REF_NEED, "pro_until": (me["pro_until"] or 0) * 1000, "notif_seen": me["notif_seen"] * 1000},
                  "notifs": [{**n, "ts": n["ts"] * 1000} for n in notifs],
                  "ah": ah_with_ph(AH.state(uid)) if AH else {"enabled": False}})
@@ -3682,14 +3683,7 @@ async def api_sup(request, user, body):
             return jres({"ok": False, "error": "Bo'sh xabar"})
         if not once(("sup_rate", uid), 1.5):
             return jres({"ok": False, "error": "Biroz sekinroq 🙂"})
-        sup_add(uid, "u", text)
-        name = html.escape(user.get("first_name") or "Foydalanuvchi")
-        un = f" · @{html.escape(user['username'])}" if user.get("username") else ""
-        try:
-            await bot.send_message(OWNER_ID, f"🎧 <b>Support</b> · {name}{un}\n🆔 <code>{uid}</code>\n\n{html.escape(text[:1500])}",
-                                   reply_markup=sup_kb(f"sup={uid}", "💬 Web App'da javob berish"))
-        except Exception as e:
-            log.warning("support xabari: %r", e)
+        sup_add(uid, "u", text)          # faqat Web App — botga xabar yuborilmaydi
     ex("UPDATE sup_msg SET useen=1 WHERE uid=? AND frm='a'", uid)
     return jres({"ok": True, "msgs": sup_rows(uid, int(body.get("after") or 0))})
 
@@ -3716,13 +3710,7 @@ async def api_owner_sup(request, user, body):
         text = str(body.get("text") or "").strip()
         if not text:
             return jres({"ok": False, "error": "Bo'sh xabar"})
-        sup_add(uid, "a", text)
-        try:
-            await bot.send_message(uid, f"🎧 <b>Support javobi:</b>\n\n{html.escape(text[:3500])}",
-                                   reply_markup=sup_kb("p=sup", "💬 Suhbatni ochish"))
-        except Exception as e:
-            return jres({"ok": True, "warn": "Foydalanuvchiga bildirishnoma bormadi (botni bloklagan bo'lishi mumkin)",
-                         "msgs": sup_rows(uid, int(body.get("after") or 0))})
+        sup_add(uid, "a", text)          # faqat Web App — botga xabar yuborilmaydi
     ex("UPDATE sup_msg SET seen=1 WHERE uid=? AND frm='u'", uid)
     u = q1("SELECT name, username FROM users WHERE user_id=?", uid)
     return jres({"ok": True, "msgs": sup_rows(uid, int(body.get("after") or 0)),

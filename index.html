@@ -474,7 +474,7 @@ nav .n{box-shadow:0 18px 44px -18px rgba(0,0,0,.85),0 1px 0 rgba(255,255,255,.05
 .supc button{width:42px;height:42px;flex:none;border-radius:50%;border:0;background:linear-gradient(135deg,#3b82f6,#06b6d4);color:#fff;font-size:17px}
 .supc{display:none}body.supon .supc{display:flex}body.supon nav{display:none!important}
 .sup{position:relative}.sup i{position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;background:#ef4444;border:2px solid var(--bg)}
-.addg.sup{background:linear-gradient(135deg,rgba(34,197,94,.2),rgba(6,182,212,.16))!important;border-color:rgba(34,197,94,.35)!important}
+.addg.own{position:relative}.addg.sup{background:linear-gradient(135deg,rgba(34,197,94,.2),rgba(6,182,212,.16))!important;border-color:rgba(34,197,94,.35)!important}
 .top .hi{min-width:0;flex:1}.top #greet{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.top .addg{width:37px!important;height:37px!important;font-size:17px!important}.top{gap:8px!important}.top .hi b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .addg.own{background:linear-gradient(135deg,rgba(251,191,36,.22),rgba(249,115,22,.16))!important;border-color:rgba(251,191,36,.35)!important}
 /* botga yuborish kartasi */
@@ -1020,7 +1020,7 @@ async function supPull(){ if(DEMO) return; const after=SUPM.length?SUPM[SUPM.len
   const r=await API("sup",{act:"list",after}); if(r.ok&&r.msgs.length){ SUPM=SUPM.concat(r.msgs); supDraw(); } }
 async function supOpen(){ supDraw(); ME.sup_unread=0; supBadge(); await supPull();
   clearInterval(supT); supT=setInterval(()=>{ if(page!=="sup") return clearInterval(supT); supPull(); },5000); }
-function supBadge(){ $("hSup").innerHTML=`🎧${ME.sup_unread?"<i></i>":""}`; }
+function supBadge(){ $("hSup").innerHTML=`🎧${ME.sup_unread?"<i></i>":""}`; const o=$("hOwn"); if(o&&ME.owner) o.innerHTML=`👑${ME.sup_new?`<i style="position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#ef4444;color:#fff;font:700 10.5px/18px inherit;font-style:normal">${ME.sup_new}</i>`:""}`; }
 supBind($("supT"),$("supS"),async t=>{
   if(DEMO){ SUPM.push({id:SUPM.length+1,f:"u",t,ts:Date.now()}); supDraw();
     setTimeout(()=>{ SUPM.push({id:SUPM.length+1,f:"a",t:"Rahmat! Xabaringizni oldik, tez orada javob beramiz 🙂",ts:Date.now()}); supDraw(); },900); return true; }
