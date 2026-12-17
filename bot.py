@@ -2860,7 +2860,9 @@ BTN_HELP = ("🔘 <b>Tugmalarni yuboring</b>\n\nHar bir qator — bitta tugma:\n
 async def ask_start(uid, k, **d):
     """Web App'dan chaqiriladi: bot foydalanuvchiga 'xabarni yuboring' deb yozadi."""
     if k == "ah":
-        txt = ("📤 <b>Avto xabar</b>\n\nGuruhlarga yuboriladigan xabarni shu yerga yuboring 👇\n\n"
+        a_ = AH.acc_row(uid, d.get("pid") or 0) if AH and d.get("pid") else None
+        who = f" — <b>{html.escape(a_['name'] or '')}</b> akkaunti uchun" if a_ else ""
+        txt = (f"📤 <b>Avto xabar</b>{who}\n\nGuruhlarga yuboriladigan xabarni shu yerga yuboring 👇\n\n"
                "• Matn, rasm, video, GIF yoki fayl\n• Qalin, kursiv, havola va 💎 premium emojilar saqlanadi\n"
                "• Tugmalarni keyingi qadamda qo'shasiz\n\n"
                "<i>💎 Premium emoji guruhda faqat ulangan akkauntda Telegram Premium bo'lsa ko'rinadi.</i>")
@@ -2885,7 +2887,7 @@ async def ask_start(uid, k, **d):
             await bot.send_message(uid, BTN_HELP, reply_markup=cancel_kb())
         except Exception as e:
             raise RuntimeError(str(e)[:150])
-        ask_set(uid, k="btn", of="ah", pid=0, replace=True)
+        ask_set(uid, k="btn", of="ah", pid=d.get("pid") or 0, replace=True)
         return True
     elif k == "tpl":
         txt = (f"✏️ <b>{TPL_LABEL.get(d['key'], d['key'])}</b>\n\nYangi matnni yuboring 👇\n\nHozirgi:\n"
@@ -2943,7 +2945,7 @@ def _post_get(uid, pid):
 
 def draft_get(uid, k, pid=0):
     if k == "ah":
-        return AH.get_content(uid) if AH else None
+        return AH.get_content(uid, pid) if AH else None
     if k == "post":
         _, p = _post_get(uid, pid)
         return p.get("c") if p else None
@@ -2954,7 +2956,7 @@ def draft_get(uid, k, pid=0):
 
 async def draft_put(uid, k, c, pid=0, path=None):
     if k == "ah":
-        AH.set_content(uid, c, path)
+        AH.set_content(uid, c, path, pid)
     elif k == "post":
         r, p = _post_get(uid, pid)
         if r:
@@ -2965,17 +2967,18 @@ async def draft_put(uid, k, c, pid=0, path=None):
         _bc_draft.setdefault(uid, {})["c"] = c
 
 
-async def ah_download(uid, c):
+async def ah_download(uid, c, aid=0):
     """Avto xabar fayli akkauntdan yuborilishi uchun diskka yuklanadi (Bot API: 20 MB gacha)."""
     if c["type"] == "text":
         return None
     AH.media_dir.mkdir(parents=True, exist_ok=True)
-    for old in AH.media_dir.glob(f"{uid}.*"):
+    base = f"{uid}_{aid}" if aid else f"{uid}"
+    for old in AH.media_dir.glob(f"{base}.*"):
         old.unlink(missing_ok=True)
     ext = {"photo": "jpg", "video": "mp4", "animation": "mp4", "voice": "ogg", "audio": "mp3"}.get(c["type"])
     if not ext:
         ext = (Path(c.get("name") or "").suffix.lstrip(".") or "bin")[:8]
-    path = AH.media_dir / f"{uid}.{ext}"
+    path = AH.media_dir / f"{base}.{ext}"
     await bot.download(c["fid"], destination=path)
     return str(path)
 
@@ -3095,7 +3098,7 @@ async def ask_input(msg: Message):
             return await msg.answer("❗ Xabar topilmadi — boshidan boshlang.")
         c["btns"] = rows if d.get("replace") else (c.get("btns") or []) + rows
         c["btns"] = c["btns"][:8]
-        await draft_put(uid, d["of"], c, d.get("pid", 0), path=None if d["of"] != "ah" else AH.get_file(uid))
+        await draft_put(uid, d["of"], c, d.get("pid", 0), path=None if d["of"] != "ah" else AH.get_file(uid, d.get("pid", 0)))
         _ask.pop(uid, None)
         if bad:
             await msg.answer("⚠️ Bular tushunilmadi: " + html.escape(", ".join(bad)[:300]))
@@ -3115,7 +3118,7 @@ async def ask_input(msg: Message):
             _ask.pop(uid, None)
             return await msg.answer("❗ Avto xabar hozir o'chiq.")
         try:
-            path = await ah_download(uid, c)
+            path = await ah_download(uid, c, d.get("pid") or 0)
         except Exception as e:
             log.info("ah yuklash: %s", e)
             return await msg.answer("❗ Faylni yuklab bo'lmadi — 20 MB dan kichik fayl yuboring.", reply_markup=cancel_kb())
@@ -3152,7 +3155,7 @@ async def ask_button(cb: CallbackQuery):
         c = draft_get(uid, k, pid)
         if c:
             c["btns"] = []
-            await draft_put(uid, k, c, pid, path=AH.get_file(uid) if k == "ah" and AH else None)
+            await draft_put(uid, k, c, pid, path=AH.get_file(uid, pid) if k == "ah" and AH else None)
             await cb.answer("🗑 Tugmalar olib tashlandi")
             return await show_draft(uid, k, c, pid)
         return await cb.answer("Xabar topilmadi", show_alert=True)
@@ -3200,16 +3203,20 @@ async def inline_ah(iq: InlineQuery):
         return
     if not qtxt.startswith("ah") or not AH:
         return await iq.answer([], cache_time=0, is_personal=True)
-    c = AH.get_content(iq.from_user.id)
+    m_ = re.match(r"^ah(\d+)(?:_(\d+))?$", qtxt)
+    owner_, aid_ = (int(m_.group(1)), int(m_.group(2) or 0)) if m_ else (iq.from_user.id, 0)
+    if iq.from_user.id != owner_ and not AH.q1("SELECT 1 FROM ah_acc WHERE user_id=? AND tg_id=?", owner_, iq.from_user.id):
+        return await iq.answer([], cache_time=0, is_personal=True)
+    c = AH.get_content(owner_, aid_)
     if not c or not c.get("btns"):
         return await iq.answer([], cache_time=0, is_personal=True)
-    sig = "" if is_pro(iq.from_user.id) else f"\n\n{AH.sig()}"
+    sig = "" if is_pro(owner_) else f"\n\n{AH.sig()}"
     kb = kb_of(c["btns"])
 
     def result(strip):
         ents = [MessageEntity(**e) for e in c.get("ents") or [] if not (strip and e.get("type") == "custom_emoji")] or None
         text = (c.get("text") or "") + sig
-        t, fid, rid = c["type"], c.get("fid"), f"ah{iq.from_user.id}"
+        t, fid, rid = c["type"], c.get("fid"), f"ah{owner_}_{aid_}"
         if t == "text":
             return InlineQueryResultArticle(id=rid, title="Avto xabar", reply_markup=kb, input_message_content=
                                             InputTextMessageContent(message_text=text, entities=ents, parse_mode=None))
@@ -4170,6 +4177,9 @@ async def api_ask(request, user, body):
     if k == "ah":
         if not AH or not AH.enabled:
             return jres({"ok": False, "error": "Avto xabar hozir o'chiq"})
+        d["pid"] = int(body.get("acc") or 0)
+        if d["pid"] and not AH.acc_row(uid, d["pid"]):
+            return jres({"ok": False, "error": "Akkaunt topilmadi"})
     elif k == "post":
         d["pid"] = int(body.get("pid") or 0)
         if not q1("SELECT 1 FROM posts WHERE id=? AND owner=?", d["pid"], uid):
@@ -4180,7 +4190,8 @@ async def api_ask(request, user, body):
         d["target"] = "groups" if body.get("target") == "groups" else "users"
         _bc_draft[uid] = {"target": d["target"]}
     elif k == "ahbtn":
-        if not AH or not AH.get_content(uid):
+        d["pid"] = int(body.get("acc") or 0)
+        if not AH or not AH.get_content(uid, d["pid"]):
             return jres({"ok": False, "error": "Avval xabarni botga yuboring"})
     elif k == "rules":
         d["gid"] = int(body.get("gid") or 0)

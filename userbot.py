@@ -40,9 +40,10 @@ try:
 except Exception:
     Fernet = None
 
-EVERY = (10, 30, 60, 180)
+EVERY = (10, 15, 30, 60, 180)
 LIMITS = (50, 100, 200)
-MAX_FREE, MAX_PRO = 1, 3
+NO_LIMIT = 10 ** 6                    # kunlik limit olib tashlandi (faqat yangi akkaunt uchun 3 kunlik ehtiyot qoladi)
+MAX_FREE, MAX_PRO = 1, 100          # PRO — hohlagancha akkaunt
 WARMUP_DAYS, WARMUP_LIMIT = 3, 30      # yangi ulangan akkaunt birinchi kunlarda ehtiyotkor ishlaydi
 
 
@@ -87,6 +88,12 @@ def tl_entities(ents, strip_emoji=False):
     return out
 
 
+def jitter(last, every_min):
+    """🎲 Vaqt aralash: tanlangan oraliq ±30% (masalan 15 daq → 11–19 daq). Har safar boshqacha, lekin
+    oxirgi yuborish vaqtiga bog'liq — qayta ishga tushsa ham o'zgarmaydi."""
+    return every_min * 60 * random.Random(int(last or 0)).uniform(0.7, 1.3)
+
+
 class AutoSender:
     def __init__(self, db, secret, bot_username, is_pro, bot, tz, data_dir, on_error=None):
         self.db, self.bot_username, self.is_pro, self.bot, self.tz = db, bot_username, is_pro, bot, tz
@@ -122,6 +129,12 @@ class AutoSender:
         for col in ("msg TEXT DEFAULT '{}'",):
             try:
                 db.execute(f"ALTER TABLE ah ADD COLUMN {col}")
+            except Exception:
+                pass
+        # har bir akkauntning o'z sozlamasi va xabari (PRO: «har biriga alohida» rejimi)
+        for col in ("cfg TEXT DEFAULT '{}'", "msg TEXT DEFAULT '{}'", "last REAL DEFAULT 0", "tg_id INTEGER"):
+            try:
+                db.execute(f"ALTER TABLE ah_acc ADD COLUMN {col}")
             except Exception:
                 pass
         # eski versiyadan ko'chirish (bitta akkaunt ah jadvalida edi)
@@ -162,19 +175,53 @@ class AutoSender:
         self.ex(f"UPDATE ah SET {', '.join(f'{k}=?' for k in kw)} WHERE user_id=?", *kw.values(), uid)
 
     # ───────── xabar (botga yuborilgan) ─────────
-    def get_content(self, uid):
-        m = json.loads(self.row(uid)["msg"] or "{}")
+    def acc_row(self, uid, aid):
+        return self.q1("SELECT * FROM ah_acc WHERE id=? AND user_id=?", aid, uid) if aid else None
+
+    def raw_msg(self, uid, aid=0):
+        """aid=0 — umumiy xabar; aid — shu akkauntning o'z xabari."""
+        if aid:
+            a = self.acc_row(uid, aid)
+            return json.loads((a["msg"] if a else None) or "{}")
+        return json.loads(self.row(uid)["msg"] or "{}")
+
+    def get_content(self, uid, aid=0):
+        m = self.raw_msg(uid, aid)
         if m.get("src") == "bot":
             return {k: m.get(k) for k in ("type", "text", "ents", "fid", "name", "btns")}
         return None
 
-    def get_file(self, uid):
-        m = json.loads(self.row(uid)["msg"] or "{}")
-        return m.get("file")
+    def get_file(self, uid, aid=0):
+        return self.raw_msg(uid, aid).get("file")
 
-    def set_content(self, uid, c, path=None):
+    def set_content(self, uid, c, path=None, aid=0):
         m = {"src": "bot", **c, "file": path, "ts": time.time()}
-        self.upd(uid, msg=json.dumps(m, ensure_ascii=False))
+        if aid:
+            self.ex("UPDATE ah_acc SET msg=? WHERE id=? AND user_id=?", json.dumps(m, ensure_ascii=False), aid, uid)
+        else:
+            self.upd(uid, msg=json.dumps(m, ensure_ascii=False))
+
+    def clear_content(self, uid, aid):
+        """Akkauntning o'z xabarini o'chiradi — u yana umumiy xabarni yuboradi."""
+        m = self.raw_msg(uid, aid)
+        if m.get("file"):
+            try:
+                os.remove(m["file"])
+            except Exception:
+                pass
+        self.ex("UPDATE ah_acc SET msg='{}' WHERE id=? AND user_id=?", aid, uid)
+
+    @staticmethod
+    def acfg(a):
+        c = {"on": True, "every": None, "limit": None, "groups": None}
+        try:
+            c.update(json.loads(a["cfg"] or "{}"))
+        except Exception:
+            pass
+        return c
+
+    def mode(self, uid):
+        return self.cfg(self.row(uid)).get("mode", "same") if self.is_pro(uid) else "same"
 
     def accs(self, uid, alive=False):
         rows = self.q("SELECT * FROM ah_acc WHERE user_id=? ORDER BY id", uid)
@@ -184,7 +231,7 @@ class AutoSender:
         return (datetime.now(self.tz) - timedelta(days=off)).strftime("%Y-%m-%d")
 
     def cfg(self, r):
-        c = {"every": 30, "limit": 100, "groups": []}
+        c = {"every": 30, "limit": 100, "groups": [], "mode": "same"}
         c.update(json.loads(r["cfg"] or "{}"))
         return c
 
@@ -219,7 +266,7 @@ class AutoSender:
 
     def msg_view(self, r):
         """Ilovada ko'rsatish uchun: matn, turi, tugmalar, premium emoji soni."""
-        m = json.loads(r["msg"] or "{}")
+        m = json.loads(r["msg"] or "{}") if not isinstance(r, dict) else r
         if m.get("src") != "bot":
             return {"has": False}
         return {"has": True, "type": m.get("type"), "text": (m.get("text") or "")[:1500], "btns": m.get("btns") or [],
@@ -235,9 +282,12 @@ class AutoSender:
         day = self.day()
         accs, groups = [], {}
         for a in self.accs(uid):
+            ac = self.acfg(a)
             accs.append({"id": a["id"], "name": a["name"], "phone": a["phone"], "status": a["status"],
                          "today": a["today"] if a["day"] == day else 0,
-                         "warm": time.time() - (a["added"] or 0) < WARMUP_DAYS * 86400})
+                         "warm": time.time() - (a["added"] or 0) < WARMUP_DAYS * 86400,
+                         "on": bool(ac["on"]), "every": ac["every"], "limit": ac["limit"], "sel": ac["groups"],
+                         "msg": self.msg_view(json.loads(a["msg"] or "{}")), "last": (a["last"] or 0) * 1000})
             if a["status"] == "dead":
                 continue
             for g in json.loads(a["groups_cache"] or "[]"):
@@ -245,7 +295,7 @@ class AutoSender:
                 x["accs"].append(a["id"])
                 x["ro"] = x["ro"] and g["ro"]
                 x["slow"] = max(x.get("slow", 0), g.get("slow", 0))
-        return {"enabled": self.enabled, "why": self.why, "accs": accs, "max_acc": self.max_acc(uid),
+        return {"enabled": self.enabled, "why": self.why, "accs": accs, "max_acc": self.max_acc(uid), "mode": self.mode(uid),
                 "run": bool(r["run"]), "today": sum(a["today"] for a in accs), "every": c["every"],
                 "limit": c["limit"], "sel": c["groups"], "groups": list(groups.values()),
                 "msg": self.msg_view(r), "last": (r["last"] or 0) * 1000,
@@ -291,6 +341,12 @@ class AutoSender:
             await self.kill(acc, "akkauntdan chiqib ketilgan")
             return None
         self.clients[acc["id"]] = c
+        try:
+            if not acc["tg_id"]:
+                me = await c.get_me()
+                self.ex("UPDATE ah_acc SET tg_id=? WHERE id=?", me.id, acc["id"])
+        except Exception:
+            pass
         return c
 
     async def send_code(self, uid, phone):
@@ -329,11 +385,11 @@ class AutoSender:
         enc = self.f.encrypt(c.session.save().encode()).decode()
         same = self.q1("SELECT id FROM ah_acc WHERE user_id=? AND phone=?", uid, masked)
         if same:
-            self.ex("UPDATE ah_acc SET session=?, name=?, status='ok', until=0 WHERE id=?", enc, name, same["id"])
+            self.ex("UPDATE ah_acc SET session=?, name=?, status='ok', until=0, tg_id=? WHERE id=?", enc, name, me.id, same["id"])
             aid = same["id"]
         else:
-            cur = self.db.execute("INSERT INTO ah_acc(user_id, session, phone, name, added) VALUES(?,?,?,?,?)",
-                                  (uid, enc, masked, name, time.time()))
+            cur = self.db.execute("INSERT INTO ah_acc(user_id, session, phone, name, added, tg_id) VALUES(?,?,?,?,?,?)",
+                                  (uid, enc, masked, name, time.time(), me.id))
             self.db.commit()
             aid = cur.lastrowid
         self.pending.pop(uid, None)
@@ -352,6 +408,7 @@ class AutoSender:
             except Exception:
                 pass
         self.clients.pop(aid, None)
+        self.clear_content(uid, aid)
         self.ex("DELETE FROM ah_acc WHERE id=?", aid)
         if not self.accs(uid, alive=True):
             self.upd(uid, run=0)
@@ -386,7 +443,7 @@ class AutoSender:
         for a in self.accs(uid, alive=True):
             if a["status"] == "limited" and a["until"] and a["until"] < now:
                 self.ex("UPDATE ah_acc SET status='ok', until=0 WHERE id=?", a["id"])
-        ok = [a for a in self.accs(uid, alive=True) if a["status"] == "ok"
+        ok = [a for a in self.accs(uid, alive=True) if a["status"] == "ok" and self.acfg(a)["on"]
               and (a["today"] if a["day"] == day else 0) < self.acc_limit(a, limit)][:self.max_acc(uid)]
         return ok[rot % len(ok)] if ok else None
 
@@ -406,10 +463,10 @@ class AutoSender:
                 if strip:
                     raise
 
-    async def send_inline(self, cl, uid, gid):
+    async def send_inline(self, cl, uid, gid, aid=0):
         """Tugmali xabar: akkaunt botning inline natijasini guruhga yuboradi. Bo'lmasa False."""
         try:
-            res = await cl.inline_query(self.bot_username(), f"ah{uid}", entity=gid)
+            res = await cl.inline_query(self.bot_username(), f"ah{uid}_{aid}" if aid else f"ah{uid}", entity=gid)
             if not res:
                 return False
             await res[0].click(gid)
@@ -432,10 +489,10 @@ class AutoSender:
         self._once[key] = time.time()
         return True
 
-    async def round(self, uid):
-        r = self.row(uid)
-        c = self.cfg(r)
-        m = json.loads(r["msg"] or "{}")
+    def content(self, uid, aid=0):
+        """Yuboriladigan xabar: (matn, bezaklar, tugmalar, fayl, inline uchun aid). aid — o'z xabari bo'lsa."""
+        own = aid and self.raw_msg(uid, aid).get("src") == "bot"
+        m = self.raw_msg(uid, aid if own else 0)
         if m.get("src") == "bot":
             txt, ents, btns = m.get("text") or "", m.get("ents") or [], m.get("btns") or []
         else:                                                   # eski formatdagi xabar
@@ -443,26 +500,27 @@ class AutoSender:
             ents, btns = [], []
         f = m.get("file") if m.get("file") and os.path.exists(m.get("file")) else None
         if m.get("src") == "bot" and m.get("type") != "text" and not f:
-            return
-        if (not txt.strip() and not f) or not c["groups"]:
-            return
+            return None
+        if not txt.strip() and not f:
+            return None
+        return txt, ents, btns, f, (aid if own else 0)
+
+    async def _batch(self, uid, acc, groups, limit, content):
+        """Bitta akkaunt bilan tanlangan guruhlarga yuborish. (yuborildi, to'xtash sababi) qaytaradi."""
+        txt, ents, btns, f, msg_aid = content
         day = self.day()
-        acc = self.pick_acc(uid, r["rot"] or 0, day, c["limit"])
-        if not acc:
-            if not self.accs(uid, alive=True):
-                self.upd(uid, run=0)
-                await self.tell(uid, "📤 Avto xabar to'xtadi: ulangan akkaunt qolmadi.")
-            return
         cl = await self.client(acc)
         if not cl:
-            return
+            return 0, None
         today = acc["today"] if acc["day"] == day else 0
-        limit = self.acc_limit(acc, c["limit"])
+        limit = self.acc_limit(acc, limit)
         sig = "" if self.is_pro(uid) else f"\n\n{self.sig()}"
         cache = {g["id"]: g for g in json.loads(acc["groups_cache"] or "[]")}
         sent = 0
         stop = None
-        for gid in c["groups"]:
+        groups = list(groups)
+        random.shuffle(groups)                       # 🎲 guruhlar tartibi ham har safar boshqacha
+        for gid in groups:
             g = cache.get(gid)
             if not g or g.get("ro"):
                 continue
@@ -473,7 +531,7 @@ class AutoSender:
             try:
                 via = False
                 if btns and time.time() - self.no_inline.get(0, 0) > 3600:       # 🔘 tugmali — botning inline rejimi orqali
-                    via = await self.send_inline(cl, uid, gid)
+                    via = await self.send_inline(cl, uid, gid, msg_aid)
                 if not via:
                     await self.send_plain(cl, gid, txt, sig, ents, f)
                 today += 1
@@ -499,7 +557,7 @@ class AutoSender:
             except _errs("AuthKeyUnregisteredError", "UserDeactivatedError", "UserDeactivatedBanError",
                          "SessionRevokedError", "AuthKeyDuplicatedError") as e:
                 await self.kill(acc, "akkaunt bloklangan yoki undan chiqib ketilgan")
-                return
+                return sent, "dead"
             except _errs("ChatWriteForbiddenError", "UserBannedInChannelError", "ChannelPrivateError",
                          "ChatAdminRequiredError", "ChatRestrictedError", "ChatSendMediaForbiddenError") as e:
                 g["ro"] = True
@@ -508,38 +566,88 @@ class AutoSender:
                 log.info("avto %s → %s: %s", uid, gid, e)
                 self.log_send(uid, acc["id"], gid, g["n"], False, type(e).__name__)
             await asyncio.sleep(random.uniform(20, 60))   # akkaunt xavfsizligi uchun tanaffus
-        self.ex("UPDATE ah_acc SET today=?, day=?, groups_cache=? WHERE id=?", today, day,
-                json.dumps(list(cache.values()), ensure_ascii=False), acc["id"])
-        self.upd(uid, last=time.time(), rot=(r["rot"] or 0) + 1, sent_total=(r["sent_total"] or 0) + sent)
+        self.ex("UPDATE ah_acc SET today=?, day=?, groups_cache=?, last=? WHERE id=?", today, day,
+                json.dumps(list(cache.values()), ensure_ascii=False), time.time(), acc["id"])
+        r = self.row(uid)
+        self.upd(uid, last=time.time(), sent_total=(r["sent_total"] or 0) + sent)
         if stop:                                                       # 🛡 akkaunt himoyasi
             self.ex("UPDATE ah_acc SET status=?, until=? WHERE id=?", stop[0], time.time() + 86400, acc["id"])
-            others = [a for a in self.accs(uid, alive=True) if a["id"] != acc["id"] and a["status"] == "ok"]
+            others = [a for a in self.accs(uid, alive=True) if a["id"] != acc["id"] and a["status"] == "ok"
+                      and self.acfg(a)["on"]]
             if not others:
                 self.upd(uid, run=0)
             await self.tell(uid, f"🛡 <b>Akkaunt himoyasi:</b> {stop[1]}.\n<b>{acc['name']}</b> orqali yuborish 24 soatga "
                                  f"to'xtatildi{'' if others else ' va Avto xabar o‘chirildi'}. "
                                  "Akkauntingiz xavfsizligi uchun shunday qilindi.")
-        elif today >= limit and len(self.accs(uid, alive=True)) <= 1:
-            await self.tell(uid, f"📤 Avto xabar: bugungi limit ({limit} ta) tugadi. Ertaga o'zi davom etadi.")
+        elif today >= limit and limit < NO_LIMIT and len(self.accs(uid, alive=True)) <= 1:
+            await self.tell(uid, f"🌱 Avto xabar: yangi akkaunt birinchi 3 kun kuniga {limit} tadan ko'p yubormaydi. "
+                                 "Ertaga o'zi davom etadi.")
+        return sent, stop
 
-    async def _round_safe(self, uid):
+    async def round(self, uid):
+        """«Hammasi bir xil» rejimi: bitta xabar, akkauntlar navbat bilan."""
+        r = self.row(uid)
+        c = self.cfg(r)
+        content = self.content(uid)
+        if not content or not c["groups"]:
+            return
+        acc = self.pick_acc(uid, r["rot"] or 0, self.day(), NO_LIMIT)
+        if not acc:
+            if not self.accs(uid, alive=True):
+                self.upd(uid, run=0)
+                await self.tell(uid, "📤 Avto xabar to'xtadi: ulangan akkaunt qolmadi.")
+            return
+        self.upd(uid, rot=(r["rot"] or 0) + 1)
+        await self._batch(uid, acc, c["groups"], NO_LIMIT, content)
+
+    async def round_acc(self, uid, aid):
+        """«Har biriga alohida» rejimi: shu akkauntning o'z xabari, vaqti, limiti va guruhlari."""
+        a = self.acc_row(uid, aid)
+        if not a or a["status"] == "dead":
+            return
+        if a["status"] == "limited":
+            if a["until"] and a["until"] < time.time():
+                self.ex("UPDATE ah_acc SET status='ok', until=0 WHERE id=?", aid)
+                a = self.acc_row(uid, aid)
+            else:
+                return
+        g = self.cfg(self.row(uid))
+        ac = self.acfg(a)
+        groups = ac["groups"] if ac["groups"] is not None else g["groups"]
+        content = self.content(uid, aid)
+        if not ac["on"] or not content or not groups:
+            return
+        await self._batch(uid, a, groups, NO_LIMIT, content)
+
+    async def _round_safe(self, uid, aid=0):
         try:
-            await self.round(uid)
+            await (self.round_acc(uid, aid) if aid else self.round(uid))
         except Exception as e:
             log.warning("avto round %s: %s", uid, e)
             if self.on_error:
                 await self.on_error(f"avto round {uid}: {e!r}")
         finally:
-            self.busy.discard(uid)
+            self.busy.discard((uid, aid) if aid else uid)
 
     async def loop(self):
         while True:
             try:
                 for r in self.q("SELECT * FROM ah WHERE run=1"):
                     uid = r["user_id"]
+                    c = self.cfg(r)
+                    if self.mode(uid) == "each":                     # har bir akkaunt o'z vaqtida
+                        for a in self.accs(uid, alive=True):
+                            ac = self.acfg(a)
+                            key = (uid, a["id"])
+                            if not ac["on"] or key in self.busy:
+                                continue
+                            if time.time() - (a["last"] or 0) >= jitter(a["last"], ac["every"] or c["every"]):
+                                self.busy.add(key)
+                                asyncio.create_task(self._round_safe(uid, a["id"]))
+                        continue
                     if uid in self.busy:
                         continue
-                    if time.time() - (r["last"] or 0) >= self.cfg(r)["every"] * 60:
+                    if time.time() - (r["last"] or 0) >= jitter(r["last"], c["every"]):
                         self.busy.add(uid)
                         asyncio.create_task(self._round_safe(uid))
                 self.ex("DELETE FROM ah_log WHERE ts<?", time.time() - 30 * 86400)
@@ -558,8 +666,8 @@ class AutoSender:
                 return off()
             uid = user["id"]
             if len(self.accs(uid, alive=True)) >= self.max_acc(uid):
-                return jres({"ok": False, "error": "⭐ PRO bilan 3 tagacha akkaunt ulash mumkin" if not self.is_pro(uid)
-                             else "Ko'pi bilan 3 ta akkaunt"})
+                return jres({"ok": False, "error": "⭐ PRO bilan hohlagancha akkaunt ulash mumkin" if not self.is_pro(uid)
+                             else f"Ko'pi bilan {MAX_PRO} ta akkaunt"})
             phone = "+" + "".join(ch for ch in str(body.get("phone", "")) if ch.isdigit())
             if len(phone) < 11:
                 return jres({"ok": False, "error": "Raqam to'liq emas"})
@@ -607,6 +715,26 @@ class AutoSender:
             uid = user["id"]
             r = self.row(uid)
             c = self.cfg(r)
+            aid = int(body.get("acc") or 0)
+            if aid:                                            # bitta akkaunt sozlamasi
+                a = self.acc_row(uid, aid)
+                if not a:
+                    return jres({"ok": False, "error": "Akkaunt topilmadi"})
+                ac = self.acfg(a)
+                if "on" in body:
+                    ac["on"] = bool(body["on"])
+                if "every" in body:
+                    ac["every"] = int(body["every"]) if body["every"] and int(body["every"]) in EVERY else None
+                if "limit" in body:
+                    ac["limit"] = int(body["limit"]) if body["limit"] and int(body["limit"]) in LIMITS else None
+                if "sel" in body:
+                    ac["groups"] = None if body["sel"] is None else [int(x) for x in body["sel"]][:300]
+                self.ex("UPDATE ah_acc SET cfg=? WHERE id=?", json.dumps(ac), aid)
+                if body.get("clear_msg"):
+                    self.clear_content(uid, aid)
+                return jres({"ok": True, "ah": self.state(uid)})
+            if "mode" in body:
+                c["mode"] = "each" if body["mode"] == "each" and self.is_pro(uid) else "same"
             if "every" in body:
                 c["every"] = int(body["every"]) if int(body["every"]) in EVERY else 30
             if "limit" in body:
@@ -623,8 +751,15 @@ class AutoSender:
             on = bool(body.get("on"))
             if on and not self.accs(uid, alive=True):
                 return jres({"ok": False, "error": "Avval akkauntni ulang"})
-            if on and not self.get_content(uid):
-                return jres({"ok": False, "error": "Avval xabarni botga yuboring"})
+            if on:
+                ready = [a for a in self.accs(uid, alive=True) if self.acfg(a)["on"]]
+                if not ready:
+                    return jres({"ok": False, "error": "Kamida bitta akkauntni yoqing"})
+                if self.mode(uid) == "each":
+                    if not any(self.content(uid, a["id"]) for a in ready):
+                        return jres({"ok": False, "error": "Avval xabarni botga yuboring"})
+                elif not self.get_content(uid):
+                    return jres({"ok": False, "error": "Avval xabarni botga yuboring"})
             self.upd(uid, run=int(on), **({"last": 0} if on else {}))
             return jres({"ok": True, "ah": self.state(uid)})
 
