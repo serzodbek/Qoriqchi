@@ -1287,8 +1287,9 @@ async def clone_button(cb: CallbackQuery):
 
 
 # ═══════════════════════ Admin buyruqlari ═══════════════════════
-PUN_TTL = 86400        # jazo xabarlari guruhda 1 kun turadi
-INFO_TTL = 1800        # /id, /top, /me javoblari 30 daqiqa
+MSG_TTL = None        # buyruqlar va bot javoblari O'CHIRILMAYDI (ega so'rovi bilan)
+PUN_TTL = MSG_TTL      # jazo xabarlari
+INFO_TTL = MSG_TTL     # /id, /top, /me, /stat javoblari
 
 
 def parse_dur(s, default=3600):
@@ -1308,7 +1309,10 @@ def dur_txt(sec):
 
 
 def del_later(chat_id, mid, sec):
-    """Xabarni keyinroq o'chiradi. Uzoq muddatlilar bazaga yoziladi — qayta ishga tushsa ham o'chadi."""
+    """Xabarni keyinroq o'chiradi. Uzoq muddatlilar bazaga yoziladi — qayta ishga tushsa ham o'chadi.
+    sec=None — o'chirilmaydi."""
+    if sec is None:
+        return
     if sec <= 300:
         bg(later_delete(chat_id, mid, sec))
     else:
@@ -1420,8 +1424,8 @@ def t_unlock(adm):
 
 
 async def mod_send(msg: Message, text, kb=None):
-    """Jazo xabari: admin buyrug'i o'chadi, bot xabari 1 kun turadi."""
-    await delete(msg, spam=False)
+    """Jazo xabari: admin buyrug'i ham, bot xabari ham guruhda qoladi (o'chirilmaydi)."""
+    del_later(msg.chat.id, msg.message_id, MSG_TTL)
     try:
         m = await bot.send_message(msg.chat.id, text, reply_markup=kb)
         del_later(m.chat.id, m.message_id, PUN_TTL)
@@ -1642,7 +1646,7 @@ async def cmd_del(msg: Message):
         return await reply_tmp(msg, "❗ O'chirib bo'lmadi — botda xabarlarni o'chirish huquqi yo'q.")
     r_ = msg.reply_to_message
     log_add(msg.chat.id, "del", r_.from_user if r_.from_user else None, note="xabar o'chirildi")
-    await delete(msg, spam=False)
+    del_later(msg.chat.id, msg.message_id, MSG_TTL)
 
 
 @dp.message(GROUPS, Command("pin", prefix=CMD_PREFIX))
@@ -1650,7 +1654,7 @@ async def cmd_pin(msg: Message):
     if not await need_admin(msg, right="can_pin_messages"):
         return
     mid = msg.reply_to_message.message_id
-    await delete(msg, spam=False)
+    del_later(msg.chat.id, msg.message_id, MSG_TTL)
     try:
         q_ = await msg.reply_to_message.reply(
             "📌 <b>Bu xabarni mahkamlaymi?</b>",
@@ -1693,9 +1697,9 @@ async def cmd_unpin(msg: Message):
             await bot.unpin_chat_message(msg.chat.id, message_id=msg.reply_to_message.message_id)
         else:
             await bot.unpin_chat_message(msg.chat.id)
-        await delete(msg, spam=False)
+        del_later(msg.chat.id, msg.message_id, MSG_TTL)
         m = await bot.send_message(msg.chat.id, "📌 Mahkamdan yechildi.")
-        del_later(msg.chat.id, m.message_id, 15)
+        del_later(msg.chat.id, m.message_id, MSG_TTL)
     except Exception:
         await reply_tmp(msg, "❗ Bajarib bo'lmadi — botda xabar mahkamlash huquqi yo'q.")
 
@@ -3681,6 +3685,10 @@ async def _adm_fetch(cid):
         await admin_list(cid)
 
 
+async def _adm_refresh(ids):
+    await asyncio.gather(*[_adm_fetch(c) for c in ids], return_exceptions=True)
+
+
 async def my_groups(uid):
     """Foydalanuvchi admin bo'lgan guruhlar — bazadagi adminlar ro'yxatidan (har safar Telegram'dan so'ralmaydi).
     Bot egasi ham bu yerda faqat O'ZI admin bo'lgan guruhlarni ko'radi; boshqalarniki — faqat ega panelida."""
@@ -3693,7 +3701,7 @@ async def my_groups(uid):
     out = [r["chat_id"] for r in rows]
     stale = [c for c in out if not _admins.get(c) or time.time() - _admins[c][0] > 600]
     if stale:                                          # eskirganlarini fonda yangilaymiz
-        bg(asyncio.gather(*[_adm_fetch(c) for c in stale], return_exceptions=True))
+        bg(_adm_refresh(stale))
     return out
 
 
