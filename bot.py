@@ -2860,8 +2860,9 @@ BTN_HELP = ("🔘 <b>Tugmalarni yuboring</b>\n\nHar bir qator — bitta tugma:\n
 async def ask_start(uid, k, **d):
     """Web App'dan chaqiriladi: bot foydalanuvchiga 'xabarni yuboring' deb yozadi."""
     if k == "ah":
-        a_ = AH.acc_row(uid, d.get("pid") or 0) if AH and d.get("pid") else None
-        who = f" — <b>{html.escape(a_['name'] or '')}</b> akkaunti uchun" if a_ else ""
+        aid_, slot_ = divmod(int(d.get("pid") or 0), 10)
+        a_ = AH.acc_row(uid, aid_) if AH and aid_ else None
+        who = (f" — <b>{html.escape(a_['name'] or '')}</b> akkaunti uchun" if a_ else "") + (f" · {slot_ + 1}-xabar" if slot_ else "")
         txt = (f"📤 <b>Avto xabar</b>{who}\n\nGuruhlarga yuboriladigan xabarni shu yerga yuboring 👇\n\n"
                "• Matn, rasm, video, GIF yoki fayl\n• Qalin, kursiv, havola va 💎 premium emojilar saqlanadi\n"
                "• Tugmalarni keyingi qadamda qo'shasiz\n\n"
@@ -4177,9 +4178,10 @@ async def api_ask(request, user, body):
     if k == "ah":
         if not AH or not AH.enabled:
             return jres({"ok": False, "error": "Avto xabar hozir o'chiq"})
-        d["pid"] = int(body.get("acc") or 0)
-        if d["pid"] and not AH.acc_row(uid, d["pid"]):
+        acc_, slot_ = int(body.get("acc") or 0), max(0, min(4, int(body.get("slot") or 0)))
+        if acc_ and not AH.acc_row(uid, acc_):
             return jres({"ok": False, "error": "Akkaunt topilmadi"})
+        d["pid"] = acc_ * 10 + slot_
     elif k == "post":
         d["pid"] = int(body.get("pid") or 0)
         if not q1("SELECT 1 FROM posts WHERE id=? AND owner=?", d["pid"], uid):
@@ -4190,7 +4192,7 @@ async def api_ask(request, user, body):
         d["target"] = "groups" if body.get("target") == "groups" else "users"
         _bc_draft[uid] = {"target": d["target"]}
     elif k == "ahbtn":
-        d["pid"] = int(body.get("acc") or 0)
+        d["pid"] = int(body.get("acc") or 0) * 10 + max(0, min(4, int(body.get("slot") or 0)))
         if not AH or not AH.get_content(uid, d["pid"]):
             return jres({"ok": False, "error": "Avval xabarni botga yuboring"})
     elif k == "rules":
