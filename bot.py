@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS deletes(chat_id INTEGER, msg_id INTEGER, at REAL, PRI
 CREATE TABLE IF NOT EXISTS st_share(id TEXT PRIMARY KEY, uid INTEGER, fid TEXT, cap TEXT, at REAL, cid INTEGER, data TEXT, theme TEXT);
 CREATE TABLE IF NOT EXISTS st_pref(uid INTEGER PRIMARY KEY, theme TEXT);
 CREATE TABLE IF NOT EXISTS sup_map(mid INTEGER PRIMARY KEY, uid INTEGER, ts REAL);
+CREATE TABLE IF NOT EXISTS gadm(chat_id INTEGER, user_id INTEGER, PRIMARY KEY(chat_id, user_id));
 CREATE TABLE IF NOT EXISTS sup_msg(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, frm TEXT, text TEXT, ts REAL,
                                    seen INTEGER DEFAULT 0, useen INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS sup_msg_uid ON sup_msg(uid, id);
@@ -363,6 +364,13 @@ async def admin_list(chat_id):
         mems = await bot.get_chat_administrators(chat_id)
         lst = [m.user for m in mems]
         _rights[chat_id] = {m.user.id: m for m in mems}
+        try:
+            ex("DELETE FROM gadm WHERE chat_id=?", chat_id)
+            for m in mems:
+                if not m.user.is_bot:
+                    ex("INSERT OR IGNORE INTO gadm(chat_id, user_id) VALUES(?,?)", chat_id, m.user.id)
+        except Exception:
+            pass
     except Exception:
         lst = c[1] if c else []
     _admins[chat_id] = (time.time(), lst)
@@ -3238,17 +3246,12 @@ def stats_link():
 
 
 async def my_channels(uid):
-    out = []
-    for g in q("SELECT chat_id, title FROM groups WHERE active=1 AND type='channel' ORDER BY added DESC LIMIT 40"):
-        try:
-            m = await bot.get_chat_member(g["chat_id"], uid)
-            if m.status in (ChatMemberStatus.CREATOR, ChatMemberStatus.ADMINISTRATOR):
-                out.append(g)
-        except Exception:
-            pass
-        if len(out) >= 8:
-            break
-    return out
+    """Foydalanuvchi admin bo'lgan kanallar — bazadan, tez."""
+    gids = await my_groups(uid)
+    if not gids:
+        return []
+    marks = ",".join("?" * len(gids))
+    return q(f"SELECT chat_id, title FROM groups WHERE chat_id IN ({marks}) AND type='channel' ORDER BY added DESC LIMIT 8", *gids)
 
 
 @dp.message(F.chat.type == ChatType.PRIVATE, Command("stats"))
@@ -3670,12 +3673,43 @@ async def member_count(chat_id):
         return g["mem"] if g else 0
 
 
+_admsem = asyncio.Semaphore(8)
+
+
+async def _adm_fetch(cid):
+    async with _admsem:
+        await admin_list(cid)
+
+
 async def my_groups(uid):
-    out = []
-    for g in q("SELECT chat_id FROM groups WHERE active=1 ORDER BY added"):
-        if uid == OWNER_ID or uid in await admins(g["chat_id"]):
-            out.append(g["chat_id"])
+    """Foydalanuvchi admin bo'lgan guruhlar — bazadagi adminlar ro'yxatidan (har safar Telegram'dan so'ralmaydi).
+    Bot egasi ham bu yerda faqat O'ZI admin bo'lgan guruhlarni ko'radi; boshqalarniki — faqat ega panelida."""
+    new = [r["chat_id"] for r in q("""SELECT chat_id FROM groups g WHERE active=1
+                                      AND NOT EXISTS(SELECT 1 FROM gadm a WHERE a.chat_id=g.chat_id)""")]
+    if new:                                            # hali adminlari olinmagan guruhlar — parallel olamiz
+        await asyncio.gather(*[_adm_fetch(c) for c in new[:60]], return_exceptions=True)
+    rows = q("""SELECT g.chat_id FROM groups g JOIN gadm a ON a.chat_id=g.chat_id
+                WHERE g.active=1 AND a.user_id=? ORDER BY g.added""", uid)
+    out = [r["chat_id"] for r in rows]
+    stale = [c for c in out if not _admins.get(c) or time.time() - _admins[c][0] > 600]
+    if stale:                                          # eskirganlarini fonda yangilaymiz
+        bg(asyncio.gather(*[_adm_fetch(c) for c in stale], return_exceptions=True))
     return out
+
+
+async def gadm_loop():
+    """Har 20 daqiqada barcha guruhlar adminlarini sekin yangilab turadi (yangi admin tayinlansa — ko'rinadi)."""
+    await asyncio.sleep(60)
+    while True:
+        try:
+            for r in q("SELECT chat_id FROM groups WHERE active=1"):
+                c = _admins.get(r["chat_id"])
+                if not c or time.time() - c[0] > 900:
+                    await admin_list(r["chat_id"])
+                    await asyncio.sleep(0.3)
+        except Exception as e:
+            log.warning("gadm_loop: %r", e)
+        await asyncio.sleep(1200)
 
 
 def series(chat_id, field, n=30):
@@ -3856,7 +3890,9 @@ async def api_state(request, user, body):
 
 
 async def can(uid, gid):
-    return gid in await my_groups(uid)
+    if uid == OWNER_ID:
+        return bool(get_group(gid))
+    return uid in await admins(gid)
 
 
 @need_auth
@@ -4459,6 +4495,8 @@ async def api_cat(request, user, body):
               ON CONFLICT(chat_id) DO UPDATE SET cat=excluded.cat, descr=excluded.descr, link=excluded.link, uid=excluded.uid,
               upd=excluded.upd, st=excluded.st, clink=excluded.clink""",
            gid, c, d, link, time.time(), uid, time.time(), st, 0, 0, clink if link else None)
+        if st == "wait":
+            bg(cat_notify_owner(gid, uid, c, d, link))
         return jres({"ok": True, "st": st})
     mine = await my_groups(uid) if body.get("mine") or act == "one" else []
     if act == "one":                          # 16: guruh sahifasi
@@ -4487,6 +4525,50 @@ async def api_owner_news(request, user, body):
     n = {"id": int(time.time()), "text": text}
     ex("INSERT OR REPLACE INTO settings(k, v) VALUES('news', ?)", json.dumps(n, ensure_ascii=False))
     return jres({"ok": True, "news": n})
+
+
+async def cat_notify_owner(gid, uid, cat, descr, link):
+    """🗂 Katalogga yangi so'rov — bot egasiga tasdiqlash tugmalari bilan."""
+    g = get_group(gid)
+    u = q1("SELECT name, username FROM users WHERE user_id=?", uid)
+    who = html.escape((u["name"] if u else None) or str(uid)) + (f" (@{u['username']})" if u and u["username"] else "")
+    txt = (f"🗂 <b>Katalogga yangi so'rov</b>\n\n"
+           f"👥 <b>{html.escape(g['title'] if g else str(gid))}</b> · {(g['mem'] if g else 0) or 0:,} a'zo\n"
+           f"🏷 {html.escape(cat)}\n📝 {html.escape(descr)}\n"
+           + (f"🔗 {html.escape(link)}\n" if link else "🔒 Maxfiy guruh, havolasiz\n")
+           + f"👤 Qo'shdi: {who}")
+    kb = InlineKeyboardMarkup(inline_keyboard=[[btn("✅ Tasdiqlash", "success", callback_data=f"cato:ok:{gid}"),
+                                                btn("❌ Rad etish", "danger", callback_data=f"cato:no:{gid}")]])
+    try:
+        await bot.send_message(OWNER_ID, txt, reply_markup=kb, disable_web_page_preview=True)
+    except Exception as e:
+        log.warning("cat notify: %r", e)
+
+
+@dp.callback_query(F.data.startswith("cato:"))
+async def cat_owner_cb(cb: CallbackQuery):
+    if cb.from_user.id != OWNER_ID:
+        return await cb.answer("Faqat bot egasi uchun", show_alert=True)
+    _, act, gid = cb.data.split(":")
+    gid = int(gid)
+    r = q1("SELECT uid FROM catalog WHERE chat_id=?", gid)
+    if not r:
+        await cb.answer("Bu so'rov allaqachon o'chirilgan", show_alert=True)
+        return await cb.message.edit_reply_markup(reply_markup=None)
+    ex("UPDATE catalog SET st=? WHERE chat_id=?", act, gid)
+    await cb.answer("✅ Tasdiqlandi" if act == "ok" else "❌ Rad etildi")
+    try:
+        await cb.message.edit_text(cb.message.html_text + ("\n\n✅ <b>Tasdiqlandi — katalogda ko'rinadi</b>" if act == "ok"
+                                                          else "\n\n❌ <b>Rad etildi</b>"), reply_markup=None,
+                                   disable_web_page_preview=True)
+    except Exception:
+        pass
+    g = get_group(gid)
+    try:
+        await bot.send_message(r["uid"], (f"✅ «{html.escape(g['title'] if g else '')}» guruhi katalogga qo'shildi!" if act == "ok"
+                                          else f"❌ «{html.escape(g['title'] if g else '')}» guruhi katalogga qabul qilinmadi."))
+    except Exception:
+        pass
 
 
 @owner_only
@@ -4602,6 +4684,7 @@ async def main():
     bg(post_loop())
     bg(lock_loop())
     bg(catalog_loop())
+    bg(gadm_loop())
     bg(adds_loop())
     bg(backup_loop())
     bg(night_loop())
