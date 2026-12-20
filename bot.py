@@ -1963,13 +1963,15 @@ async def name_changed(chat, u, old_name, old_un):
         return
     e = html.escape
     who = "Admin" if await is_admin(chat.id, u.id) else "A'zo"
-    lines = [f"✏️ <b>{who} o‘z ma'lumotlarini o‘zgartirdi!</b>"]
-    if old_name != new_name:
-        lines.append(f"👤 Avvalgi ism: {e(old_name)} 👤 Yangi ism: <a href=\"tg://user?id={u.id}\">{e(new_name)}</a>")
+    parts = [f"✏️ <b>{who} o‘z ma'lumotlarini o‘zgartirdi!</b>"]
+    if old_name != new_name:                                  # 💬 ism va username — iqtibos ichida
+        parts.append(f"<blockquote>👤 Avvalgi ism: {e(old_name)}\n"
+                     f"👤 Yangi ism: <a href=\"tg://user?id={u.id}\">{e(new_name)}</a></blockquote>")
     if (old_un or "") != (new_un or ""):
-        lines.append(f"🔹 Avvalgi username: {'@' + e(old_un) if old_un else 'yo‘q'} 🔹 Yangi username: {'@' + e(new_un) if new_un else 'yo‘q'}")
-    lines.append("🛡 Barcha o‘zgarishlar bot tomonidan kuzatib boriladi.")
-    txt = "\n".join(lines)
+        parts.append(f"<blockquote>🔹 Avvalgi username: {'@' + e(old_un) if old_un else 'yo‘q'}\n"
+                     f"🔹 Yangi username: {'@' + e(new_un) if new_un else 'yo‘q'}</blockquote>")
+    parts.append("🛡 Barcha o‘zgarishlar bot tomonidan kuzatib boriladi.")
+    txt = "\n\n".join(parts)
     log_add(chat.id, "rename", u, note=f"{old_name} → {new_name}")
     if nw.get("show") == "admins":
         await notify(chat.id, "rename", txt)
