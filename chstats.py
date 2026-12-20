@@ -646,3 +646,293 @@ def render_vs(ia, ra, ib, rb, lang, bot_username, logo_a=None, logo_b=None, them
     out = io.BytesIO()
     im.convert("RGB").save(out, "PNG")
     return out.getvalue()
+
+
+# ───────── 👥 guruh statistikasi (bot bazasidan) ─────────
+def group_level(info):
+    """0 — afsonaviy, 1 — super faol, 2 — faol, 3 — o'sayotgan (30 kunlik xabar / a'zo va faollar ulushi)."""
+    mem = max(1, info.get("members") or 1)
+    per = (info.get("msgs") or 0) / mem
+    act = (info.get("active") or 0) / mem
+    if per >= 20 or act >= .35:
+        return 0
+    if per >= 6 or act >= .15:
+        return 1
+    if per >= 1.5 or act >= .05:
+        return 2
+    return 3
+
+
+GLV = ["Afsonaviy guruh", "Super faol guruh", "Faol guruh", "O'sayotgan guruh"]
+
+
+def render_group(info, bot_username, logo=None, theme="dark"):
+    """1920×1080: sarlavha, 6 ta karta, haftalik xabarlar grafigi, eng faol 5 a'zo."""
+    from PIL import Image, ImageDraw, ImageFilter
+    import math
+    F = _fonts()
+    W, H = 1920, 1080
+    TH = THEMES.get(theme, THEMES["dark"])
+    BG, CARD, LINE, INK, MUTED = TH["BG"], TH["CARD"], TH["LINE"], TH["INK"], TH["MUTED"]
+    ACC, ACC2, GOLD, GREEN, TRACK = TH["ACC"], TH["ACC2"], TH["GOLD"], TH["GREEN"], TH["TRACK"]
+    RED = (251, 113, 133)
+    im = Image.new("RGB", (W, H), BG)
+    glow = Image.new("RGB", (W, H), BG)
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse((1240, -300, 2100, 460), fill=TH["G1"])
+    gd.ellipse((-300, 600, 420, 1300), fill=TH["G2"])
+    im = Image.blend(im, glow.filter(ImageFilter.GaussianBlur(120)), TH["GA"])
+    d = ImageDraw.Draw(im)
+
+    def txt(xy, s, font, fill=INK, anchor="la"):
+        d.text(xy, s, font=font, fill=fill, anchor=anchor)
+
+    def fit(s, font, maxw):
+        if d.textlength(s, font=font) <= maxw:
+            return s
+        while s and d.textlength(s + "…", font=font) > maxw:
+            s = s[:-1]
+        return s + "…"
+
+    # sarlavha
+    ok = False
+    if logo:
+        try:
+            lg = Image.open(io.BytesIO(logo)).convert("RGB").resize((112, 112), Image.LANCZOS)
+            mask = Image.new("L", (448, 448), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, 447, 447), fill=255)
+            im.paste(lg, (60, 60), mask.resize((112, 112), Image.LANCZOS))
+            ok = True
+        except Exception:
+            pass
+    if not ok:
+        d.ellipse((60, 60, 172, 172), fill=ACC)
+        txt((116, 116), (info["title"][:1] or "?").upper(), F("b", 54), fill=(255, 255, 255), anchor="mm")
+    x0 = 196
+    txt((x0, 66), fit(info["title"], F("b", 46), W - x0 - 640), F("b", 46))
+    txt((x0, 126), ("@" + info["username"]) if info.get("username") else "Guruh statistikasi", F("s", 28), fill=MUTED)
+    txt((60, 205), "GURUH STATISTIKASI", F("b", 24), fill=ACC2)
+    txt((W - 60, 205), f"Oxirgi 30 kun · {info['from']} — {info['to']}", F("s", 24), fill=MUTED, anchor="ra")
+
+    # 🏅 daraja
+    lv = group_level(info)
+    lc = LV_COL[lv]
+    lab = GLV[lv].upper()
+    lf = F("b", 26)
+    pw = int(d.textlength(lab, font=lf)) + 130
+    bx1, by0 = W - 60, 72
+    bx0 = bx1 - pw
+    d.rounded_rectangle((bx0, by0, bx1, by0 + 84), 42, fill=CARD, outline=lc, width=3)
+    cx, cy, R = bx0 + 46, by0 + 42, 28
+    d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=lc)
+    pts = [(cx + (15 if k % 2 == 0 else 6.5) * math.sin(k * math.pi / 5), cy - (15 if k % 2 == 0 else 6.5) * math.cos(k * math.pi / 5))
+           for k in range(10)]
+    d.polygon(pts, fill=(255, 255, 255))
+    txt((bx0 + 92, cy), lab, lf, fill=lc if theme != "light" or lv != 2 else MUTED, anchor="lm")
+
+    # ⬅ 6 ta karta (3×2)
+    dl = info.get("delta")
+    cards = [("A'zolar", fmt(info["members"]), (("+" if dl >= 0 else "") + fmt(dl)) if dl else None, GREEN if (dl or 0) >= 0 else RED),
+             ("Xabarlar", fmt(info["msgs"]), None, None),
+             ("Faol a'zolar", fmt(info["active"]), f"{info['active'] * 100 // max(1, info['members'])}%" if info["members"] else None, ACC2),
+             ("Kirganlar", fmt(info["joins"]), None, None),
+             ("Chiqqanlar", fmt(info["leaves"]), None, None),
+             ("O'chirilgan spam", fmt(info["spam"]), None, None)]
+    LW, cw, ch_, gx, gy, top = 960, 0, 160, 24, 24, 260
+    cw = (LW - 60 - 2 * gx) // 3
+    for i, (lab_, val, sub, sc) in enumerate(cards):
+        x = 60 + (i % 3) * (cw + gx)
+        y = top + (i // 3) * (ch_ + gy)
+        d.rounded_rectangle((x, y, x + cw, y + ch_), 28, fill=CARD, outline=LINE, width=2)
+        txt((x + 28, y + 28), lab_.upper(), F("b", 20), fill=MUTED)
+        txt((x + 28, y + 70), val, F("b", 56))
+        if sub:
+            vw = int(d.textlength(val, font=F("b", 56)))
+            txt((x + 28 + vw + 14, y + 98), sub, F("b", 26), fill=sc)
+
+    # 📈 haftalik xabarlar
+    gy0, gy1 = top + 2 * ch_ + gy + 30, H - 120
+    d.rounded_rectangle((60, gy0, LW, gy1), 28, fill=CARD, outline=LINE, width=2)
+    txt((92, gy0 + 28), "HAFTALIK XABARLAR", F("b", 22), fill=MUTED)
+    wk = info.get("weeks") or []
+    mx = max([v for _, v in wk] + [1])
+    if wk:
+        n = len(wk)
+        ax0, ax1, ay0, ay1 = 100, LW - 40, gy0 + 90, gy1 - 56
+        bw = (ax1 - ax0) / n
+        for i, (lab_, v) in enumerate(wk):
+            bx = ax0 + i * bw
+            h_ = max(6, int((ay1 - ay0) * v / mx))
+            last = i == n - 1
+            d.rounded_rectangle((bx + bw * .18, ay1 - h_, bx + bw * .82, ay1), 12, fill=ACC if last else TRACK if not v else ACC2)
+            if v:
+                txt((bx + bw / 2, ay1 - h_ - 12), fmt(v), F("b", 20), fill=INK if last else MUTED, anchor="md")
+            txt((bx + bw / 2, ay1 + 16), lab_, F("s", 18), fill=MUTED, anchor="ma")
+
+    # ➡ eng faol 5 a'zo
+    rx0, ry0, ry1 = LW + 40, top, H - 120
+    d.rounded_rectangle((rx0, ry0, W - 60, ry1), 28, fill=CARD, outline=LINE, width=2)
+    txt((rx0 + 36, ry0 + 32), "ENG FAOL A'ZOLAR · 30 KUN", F("b", 22), fill=MUTED)
+    tp = info.get("top") or []
+    tmx = max([c for _, c in tp] + [1])
+    medal = [GOLD, (203, 213, 225), (217, 119, 6), ACC, ACC]
+    rh = (ry1 - ry0 - 100) // 5
+    for i, (nm, c) in enumerate(tp[:5]):
+        y = ry0 + 92 + i * rh
+        cxm, cym = rx0 + 66, y + rh // 2 - 8
+        d.ellipse((cxm - 26, cym - 26, cxm + 26, cym + 26), fill=medal[i])
+        txt((cxm, cym), str(i + 1), F("b", 26), fill=(20, 16, 4) if i < 3 else (255, 255, 255), anchor="mm")
+        txt((rx0 + 116, cym - 20), fit(nm or "—", F("b", 30), 560), F("b", 30), anchor="lm")
+        txt((W - 96, cym - 20), f"{fmt(c)} ta", F("b", 28), fill=ACC2, anchor="rm")
+        bx_, bw_ = rx0 + 116, W - 96 - (rx0 + 116)
+        d.rounded_rectangle((bx_, cym + 14, bx_ + bw_, cym + 26), 6, fill=TRACK)
+        d.rounded_rectangle((bx_, cym + 14, bx_ + max(12, int(bw_ * c / tmx)), cym + 26), 6, fill=medal[i] if i < 3 else ACC)
+    if not tp:
+        txt(((rx0 + W - 60) // 2, (ry0 + ry1) // 2), "Hali ma'lumot yo'q", F("s", 28), fill=MUTED, anchor="mm")
+
+    # imzo
+    txt((60, H - 62), f"@{bot_username}", F("b", 26), fill=ACC, anchor="lm")
+    txt((60 + int(d.textlength(f"@{bot_username}", font=F("b", 26))) + 16, H - 62), "— guruh va kanallaringiz uchun bot",
+        F("s", 24), fill=TH["SIG"], anchor="lm")
+    txt((W - 60, H - 62), f"Bot kuzatmoqda: {info['since']} dan", F("s", 22), fill=TH["SIG"], anchor="rm")
+    out = io.BytesIO()
+    im.convert("RGB").save(out, "PNG")
+    return out.getvalue()
+
+
+# ───────── ⚖️ uch kanalni solishtirish ─────────
+def vs_score_n(ms):
+    """Har ko'rsatkichda yagona eng kattasi 1 ochko oladi. → (ochkolar ro'yxati, har qatordagi g'olib indeksi yoki None)."""
+    n = len(ms)
+    score, wins = [0] * n, []
+    for row in zip(*ms):
+        vals = [v for _, v, _ in row]
+        if any(v is None for v in vals):
+            wins.append(None)
+            continue
+        best = max(round(v, 3) for v in vals)
+        who = [i for i, v in enumerate(vals) if round(v, 3) == best]
+        if len(who) == 1:
+            score[who[0]] += 1
+            wins.append(who[0])
+        else:
+            wins.append(None)
+    return score, wins
+
+
+def render_vs3(items, lang, bot_username, theme="dark"):
+    """items = [(info, r, logo), ×3] → 1920×1080: uch rangli ustun, har qatorda g'olib belgilanadi."""
+    from PIL import Image, ImageDraw, ImageFilter
+    t = T(lang)
+    F = _fonts()
+    W, H, S = 1920, 1080, 2
+    WH, GOLD = (255, 255, 255), (251, 191, 36)
+    COL = [(59, 130, 246), (236, 72, 153), (16, 185, 129)]
+    BG = (9, 12, 22)
+    im = Image.new("RGB", (W, H), BG)
+    glow = Image.new("RGB", (W, H), BG)
+    gd = ImageDraw.Draw(glow)
+    LX = 420                                           # chapdagi yorliqlar ustuni
+    cw = (W - LX - 60) // 3
+    for i, c in enumerate(COL):
+        cx = LX + i * cw + cw // 2
+        gd.ellipse((cx - 420, -380, cx + 420, 360), fill=tuple(int(v * .55) for v in c))
+    im = Image.blend(im, glow.filter(ImageFilter.GaussianBlur(110)), .9).convert("RGBA")
+    d = ImageDraw.Draw(im)
+
+    def txt(xy, s_, font, fill=WH, anchor="la"):
+        d.text(xy, s_, font=font, fill=fill, anchor=anchor)
+
+    def fit(s_, font, maxw):
+        if d.textlength(s_, font=font) <= maxw:
+            return s_
+        while s_ and d.textlength(s_ + "…", font=font) > maxw:
+            s_ = s_[:-1]
+        return s_ + "…"
+
+    def rrect(box, rad, fill, outline=None, w=0):
+        x0, y0, x1, y1 = box
+        lay = Image.new("RGBA", ((x1 - x0) * S, (y1 - y0) * S), (0, 0, 0, 0))
+        ImageDraw.Draw(lay).rounded_rectangle((0, 0, lay.width - 1, lay.height - 1), rad * S, fill=fill,
+                                              outline=outline, width=w * S)
+        im.alpha_composite(lay.resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0))
+
+    ms = [vs_metrics(info, r) for info, r, _ in items]
+    score, wins = vs_score_n(ms)
+    best = max(score)
+    leader = score.index(best) if score.count(best) == 1 else None
+
+    # tepa: sarlavha
+    txt((60, 64), t["vs_t"].upper(), F("b", 26), fill=(150, 160, 190))
+    txt((60, 104), f"{items[0][0]['from']} — {items[0][0]['to']}", F("s", 24), fill=(120, 130, 160))
+    txt((60, 170), t["board"].upper(), F("b", 20), fill=(120, 130, 160))
+    txt((60, 236), " : ".join(str(s) for s in score), F("b", 58), fill=WH, anchor="lm")
+
+    # ustun boshlari
+    for i, (info, r, logo) in enumerate(items):
+        x0 = LX + i * cw + 12
+        x1 = x0 + cw - 24
+        rrect((x0, 40, x1, 300), 30, (255, 255, 255, 16), COL[i] + (200,), 3)
+        d = ImageDraw.Draw(im)
+        cx, cy, R = x0 + 70, 120, 48
+        pic = None
+        if logo:
+            try:
+                pic = Image.open(io.BytesIO(logo)).convert("RGB").resize((2 * R, 2 * R), Image.LANCZOS)
+            except Exception:
+                pic = None
+        if pic is None:
+            pic = Image.new("RGB", (2 * R, 2 * R), COL[i])
+            ImageDraw.Draw(pic).text((R, R), (info["title"][:1] or "?").upper(), font=F("b", 44), fill=WH, anchor="mm")
+        mk = Image.new("L", (8 * R, 8 * R), 0)
+        ImageDraw.Draw(mk).ellipse((0, 0, 8 * R - 1, 8 * R - 1), fill=255)
+        d.ellipse((cx - R - 5, cy - R - 5, cx + R + 5, cy + R + 5), fill=COL[i])
+        im.paste(pic, (cx - R, cy - R), mk.resize((2 * R, 2 * R), Image.LANCZOS))
+        d = ImageDraw.Draw(im)
+        if leader == i:                                     # 👑 toj
+            kx, ky = cx, cy - R - 22
+            d.polygon([(kx - 26, ky + 13), (kx - 30, ky - 11), (kx - 13, ky + 2), (kx, ky - 17), (kx + 13, ky + 2),
+                       (kx + 30, ky - 11), (kx + 26, ky + 13)], fill=GOLD)
+        txt((cx + R + 22, cy - 24), fit(info["title"], F("b", 32), x1 - cx - R - 40), F("b", 32), anchor="lm")
+        txt((cx + R + 22, cy + 18), fit(("@" + info["username"]) if info.get("username") else "", F("s", 24), x1 - cx - R - 40),
+            F("s", 24), fill=(200, 208, 230), anchor="lm")
+        sc_col = GOLD if leader == i else COL[i]
+        rrect((x0 + 24, 200, x1 - 24, 276), 38, sc_col + (235,))
+        d = ImageDraw.Draw(im)
+        txt(((x0 + x1) // 2, 238), f"{score[i]} ta yutuq", F("b", 28), fill=(15, 12, 4) if leader == i else WH, anchor="mm")
+
+    # qatorlar
+    y0, rh = 330, 66
+    for j, row in enumerate(zip(*ms)):
+        cy = y0 + j * rh + rh // 2
+        rrect((40, cy - 28, W - 40, cy + 28), 28, (255, 255, 255, 12 if j % 2 == 0 else 6))
+        d = ImageDraw.Draw(im)
+        k = row[0][0]
+        txt((72, cy), fit(t.get(k, k), F("b", 24), LX - 90), F("b", 24), fill=(205, 212, 232), anchor="lm")
+        for i, (_, _, s_) in enumerate(row):
+            cx = LX + i * cw + cw // 2
+            won = wins[j] == i
+            if won:
+                rrect((cx - 150, cy - 24, cx + 150, cy + 24), 24, COL[i] + (215,))
+                d = ImageDraw.Draw(im)
+            txt((cx, cy + 1), s_, F("b", 36 if won else 32), fill=WH if won else (170, 178, 200), anchor="mm")
+            if won:
+                d.polygon([(cx + 132, cy - 9), (cx + 132, cy + 9), (cx + 118, cy)], fill=GOLD)
+
+    # pastki natija
+    yb = H - 80
+    if leader is None:
+        s_, fillc, inkc = f"{t['draw'].upper()}  " + " : ".join(map(str, score)), (20, 24, 40, 240), WH
+    else:
+        info = items[leader][0]
+        nm = ("@" + info["username"]) if info.get("username") else info["title"]
+        s_, fillc, inkc = f"{t['win'].upper()}:  {fit(nm, F('b', 32), 640)}", GOLD + (245,), (20, 16, 4)
+    fb = F("b", 32)
+    tw = int(d.textlength(s_, font=fb))
+    rrect((W // 2 - tw // 2 - 50, yb - 34, W // 2 + tw // 2 + 50, yb + 34), 34, fillc)
+    d = ImageDraw.Draw(im)
+    txt((W // 2, yb), s_, fb, fill=inkc, anchor="mm")
+    txt((60, yb), f"@{bot_username}", F("b", 24), fill=(147, 197, 253), anchor="lm")
+    out = io.BytesIO()
+    im.convert("RGB").save(out, "PNG")
+    return out.getvalue()

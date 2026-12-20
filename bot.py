@@ -2207,6 +2207,69 @@ async def name_changed(chat, u, old_name, old_un):
         pass
 
 
+def group_stats_info(cid):
+    """👥 Guruh rasmi uchun ma'lumot: oxirgi 30 kun (bot bazasidan)."""
+    g = get_group(cid)
+    g = dict(g) if g else {}
+    t30 = time.time() - 30 * 86400
+    wks = [week_key(i) for i in range(7, -1, -1)]
+    act = {r["week"]: r["n"] for r in q(f"SELECT week, SUM(cnt) n FROM activity WHERE chat_id=? AND week IN ({','.join('?' * 8)}) "
+                                        "GROUP BY week", cid, *wks)}
+    weeks = []
+    for i, w in zip(range(7, -1, -1), wks):
+        d0 = datetime.now(TZ) - timedelta(weeks=i)
+        weeks.append(((d0 - timedelta(days=d0.weekday())).strftime("%d.%m"), act.get(w, 0)))
+    w4 = wks[-5:]
+    top = q(f"SELECT a.user_id, SUM(a.cnt) c, m.name FROM activity a LEFT JOIN members m ON m.chat_id=a.chat_id AND m.user_id=a.user_id "
+            f"WHERE a.chat_id=? AND a.week IN ({','.join('?' * 5)}) AND a.user_id NOT IN (777000, 1087968824, 136817688) "
+            "GROUP BY a.user_id ORDER BY c DESC LIMIT 5", cid, *w4)
+    joins = q1("SELECT COUNT(*) n FROM logs WHERE chat_id=? AND kind='join' AND ts>=?", cid, t30)["n"]
+    leaves = q1("SELECT COUNT(*) n FROM logs WHERE chat_id=? AND kind='leave' AND ts>=?", cid, t30)["n"]
+    since = g.get("added") or time.time()
+    return {"title": g.get("title") or "", "username": g.get("username"), "members": g.get("mem") or 0,
+            "delta": joins - leaves, "msgs": sum(act.get(w, 0) for w in w4),
+            "active": q1("SELECT COUNT(*) n FROM members WHERE chat_id=? AND seen>=? AND msgs>0", cid, t30)["n"],
+            "joins": joins, "leaves": leaves, "spam": sum(series(cid, "spam", 30)),
+            "weeks": weeks, "top": [(r["name"] or "?", r["c"]) for r in top],
+            "since": datetime.fromtimestamp(since, TZ).strftime("%d.%m.%Y"),
+            "from": (datetime.now(TZ) - timedelta(days=30)).strftime("%d.%m.%Y"), "to": datetime.now(TZ).strftime("%d.%m.%Y")}
+
+
+_gst_last = {}
+
+
+@dp.message(GROUPS, Command("stats", prefix=CMD_PREFIX))
+async def cmd_gstats(msg: Message):
+    """📊 Guruh statistikasi rasm ko'rinishida + «📤 Ulashish» (har kim yubora oladi, guruhga 2 daqiqada 1 marta)."""
+    cid = msg.chat.id
+    if not get_group(cid):
+        register_group(msg.chat)
+    last = _gst_last.get(cid)
+    if last and time.time() - last[0] < 120:
+        return await reply_tmp(msg, "⏳ Statistika hozirgina yuborildi — yuqoriroqda 👆", 15)
+    _gst_last[cid] = (time.time(), 0)
+    try:
+        await bot.send_chat_action(cid, "upload_photo")
+    except Exception:
+        pass
+    await member_count(cid)
+    info = group_stats_info(cid)
+    png = await asyncio.to_thread(chstats.render_group, info, BOT_USERNAME, await chat_photo(cid, True))
+    e = html.escape
+    lv = chstats.GLV[chstats.group_level(info)]
+    dl = info["delta"]
+    cap = (f"📊 <b>{e(info['title'])}</b> — oxirgi 30 kun\n\n"
+           f"<blockquote>👥 A'zolar: <b>{N_(info['members'])}</b>" + (f" ({'+' if dl >= 0 else ''}{N_(dl)})" if dl else "")
+           + f"\n🏅 Daraja: <b>{lv}</b>\n💬 Xabarlar: <b>{N_(info['msgs'])}</b>\n🔥 Faol a'zolar: <b>{N_(info['active'])}</b>"
+           + (f"\n🏆 Eng faol: {e(info['top'][0][0])} — {N_(info['top'][0][1])} ta xabar" if info["top"] else "")
+           + f"</blockquote>\n\n🛡 @{BOT_USERNAME} — guruh va kanallaringiz uchun bot")
+    try:
+        await share_send(cid, png, "guruh_statistikasi.png", cap, cid, [], reply_to=msg.message_id, kind="g")
+    except Exception as ex_:
+        log.warning("gstats %s: %r", cid, ex_)
+        _gst_last.pop(cid, None)
+
+
 @dp.message(GROUPS, Command("about", "guruh", prefix=CMD_PREFIX))
 async def cmd_about(msg: Message):
     """ℹ️ Guruh haqida: a'zolar, adminlar, bot kuzatgan davr, xabarlar, kirgan-chiqqanlar, spam."""
@@ -2239,11 +2302,18 @@ async def cmd_luck(msg: Message, command: CommandObject = None):
         n = max(1, min(10, int((command.args or "1").split()[0]))) if command else 1
     except ValueError:
         n = 1
-    adm = await admins(cid)
+    day = today()
+    used = (cnt(cid).get("luck") or {}).get(f"{day}:{msg.from_user.id}", 0)
+    if used >= 3:
+        return await reply_tmp(msg, "⏳ /luck ni kuniga 3 marta ishlatish mumkin. Ertaga yana urinib ko'ring.", 15)
     pool = [r for r in q("SELECT user_id, name FROM members WHERE chat_id=? AND seen>=? AND msgs>0", cid, time.time() - 30 * 86400)
-            if r["user_id"] not in adm and r["user_id"] not in (BOT_ID, 777000, 1087968824)]
+            if r["user_id"] not in (BOT_ID, 777000, 1087968824, 136817688)]          # adminlar ham qatnashadi
     if len(pool) < n:
         return await reply_tmp(msg, f"🎲 Tanlash uchun yetarli faol a'zo yo'q (oxirgi 30 kunda yozganlar: {len(pool)} ta).", 20)
+    c_ = cnt(cid)
+    c_["luck"] = {k: v for k, v in (c_.get("luck") or {}).items() if k.startswith(day)}   # eski kunlarni tozalaymiz
+    c_["luck"][f"{day}:{msg.from_user.id}"] = used + 1
+    ex("UPDATE groups SET cnt=? WHERE chat_id=?", json.dumps(c_), cid)
     e = html.escape
     m = await msg.answer("🎲 <b>Omadli a'zo tanlanmoqda…</b>\n\n<blockquote>🔄 …</blockquote>")
     for i in range(6):                                  # 🎰 ismlar aylanadi
@@ -2577,6 +2647,7 @@ HELP_TXT = ("📖 <b>{bot} buyruqlari</b>\n\n"
             "├ /id — profil va ID (reply yoki /id @username)\n"
             "├ /rules — guruh qoidalari\n"
             "├ /about — guruh haqida\n"
+            "├ /stats — guruh statistikasi (rasm)\n"
             "└ /report — adminlarga shikoyat (xabarga reply qilib)\n\n"
             "👮 <b>Adminlar uchun:</b>\n"
             "├ /warn · /unwarn — ogohlantirish\n"
@@ -2586,7 +2657,7 @@ HELP_TXT = ("📖 <b>{bot} buyruqlari</b>\n\n"
             "├ /pin · /unpin — mahkamlash\n"
             "├ /lock 1h · /unlock — guruhni yopish\n"
             "├ /info — a'zo kartochkasi (xabarga reply qilib)\n"
-            "├ /luck — omadli a'zoni tanlash (/luck 3 — 3 ta)\n"
+            "├ /luck — omadli a'zoni tanlash (/luck 3 — 3 ta, kuniga 3 marta)\n"
             "├ /tarix — ism tarixi (xabarga reply qilib)\n"
             "└ /stat — guruh statistikasi")
 
@@ -3905,10 +3976,10 @@ async def ask_input(msg: Message):
     if k == "stvs":
         refs = ch_refs(msg.text or "")
         if len(refs) < 2:
-            return await msg.answer("✏️ Ikkita kanal username'ini yuboring, masalan: <code>@kanal1 @kanal2</code>",
+            return await msg.answer("✏️ 2 yoki 3 ta kanal username'ini yuboring, masalan: <code>@kanal1 @kanal2 @kanal3</code>",
                                     reply_markup=cancel_kb())
         _ask.pop(uid, None)
-        return bg(run_vs(uid, refs[0], refs[1]))
+        return bg(run_vs(uid, *refs[:3]))
     if k in ("rules", "tpl"):
         if not msg.text:
             return await msg.answer("✏️ Faqat matn yuboring.", reply_markup=cancel_kb())
@@ -4022,10 +4093,12 @@ async def inline_ah(iq: InlineQuery):
     qtxt = (iq.query or "").strip()
     if qtxt.startswith("st "):
         row = q1("SELECT * FROM st_share WHERE id=?", qtxt[3:].strip())
-        if not row or row["uid"] != iq.from_user.id:
+        if not row or row["uid"] not in (0, iq.from_user.id):
             return await iq.answer([], cache_time=0, is_personal=True)
-        kb = InlineKeyboardMarkup(inline_keyboard=[[btn("📊 Kanalim statistikasini olish", "primary",
-                                                        url=f"https://t.me/{BOT_USERNAME}?start=stats")]])
+        kind_ = (json.loads(row["data"] or "{}") or {}).get("k") if (row["data"] or "").startswith("{") else None
+        kb = InlineKeyboardMarkup(inline_keyboard=[[
+            btn("👥 Guruhim statistikasini olish", "primary", url=add_link()) if kind_ == "g" else
+            btn("📊 Kanalim statistikasini olish", "primary", url=f"https://t.me/{BOT_USERNAME}?start=stats")]])
         # ichki natijalarga premium middleware yetib bormaydi — emojilarni shu yerda premiumga almashtiramiz
         for prem in (True, False):
             cap, mk = row["cap"], kb
@@ -4111,12 +4184,12 @@ async def cmd_stats(msg: Message, command: CommandObject = None):
     _ask.pop(uid, None)
     refs = ch_refs(command.args if command else "")
     if len(refs) >= 2:
-        return bg(run_vs(uid, refs[0], refs[1]))
+        return bg(run_vs(uid, *refs[:3]))
     _st_wait[uid] = time.time()
     y = datetime.now(TZ).year
     rows = [[btn(f"📊 {g['title']}", "primary", callback_data=f"cst:{g['chat_id']}")] for g in await my_channels(uid)]
     rows.append([btn("➕ Kanalga admin qilish", "success", url=stats_link())])
-    rows.append([btn("⚖️ Ikki kanalni solishtirish", callback_data="stvs")])
+    rows.append([btn("⚖️ Kanallarni solishtirish (2–3 ta)", callback_data="stvs")])
     await msg.answer(f"📊 <b>Kanal statistikasi</b>\n\nKanalingizning 01.01.{y} dan bugungacha bo'lgan statistikasini "
                      "chiroyli rasm qilib beraman.\n\n1️⃣ Botni kanalingizga admin qiling — pastdagi tugma\n"
                      "2️⃣ Kanalni tanlang — 1 daqiqada hisobot tayyor\n\n"
@@ -4205,11 +4278,11 @@ def ch_refs(text):
     return out
 
 
-VS_HELP = ("⚖️ <b>Ikki kanalni solishtirish</b>\n\nIkkita ochiq kanal username'ini bitta xabarda yuboring 👇\n\n"
-           "Masalan: <code>@kanal1 @kanal2</code>\n\n"
+VS_HELP = ("⚖️ <b>Kanallarni solishtirish</b>\n\n2 yoki 3 ta ochiq kanal username'ini bitta xabarda yuboring 👇\n\n"
+           "Masalan: <code>@kanal1 @kanal2 @kanal3</code>\n\n"
            "• Istalgan ochiq kanal bo'ladi — admin bo'lishingiz shart emas\n"
            "• Yopiq kanallar solishtirilmaydi\n"
-           "• Tezroq: <code>/stats @kanal1 @kanal2</code>")
+           "• Tezroq: <code>/stats @kanal1 @kanal2 @kanal3</code>")
 
 
 @dp.callback_query(F.data == "stvs")
@@ -4241,18 +4314,21 @@ async def _vs_one(cl, un, since):
     return info, r, logo
 
 
-async def run_vs(uid, u1, u2):
+async def run_vs(uid, *uns):
+    uns = uns[:3]
+    u1, u2 = uns[0], uns[1]
     if uid in _vs_busy:
         return await bot.send_message(uid, "⏳ Oldingi solishtirish hali tugamadi, biroz kuting.")
     _st_user[uid] = [t for t in _st_user[uid] if time.time() - t < 86400]
-    if len(_st_user[uid]) >= 4 and uid != OWNER_ID:            # solishtirish = 2 ta hisobot
+    if len(_st_user[uid]) + len(uns) > 5 and uid != OWNER_ID:   # har kanal = 1 ta hisobot
         return await bot.send_message(uid, "⏳ Bugungi hisobotlar limiti tugadi (kuniga 5 ta). Ertaga urinib ko'ring.")
     acc = _stats_acc()
     if not acc:
         bg(report_error("📊 /stats: texnik akkaunt yo'q — Avto xabar → Akkaunt bo'limida akkaunt ulang"))
         return await bot.send_message(uid, "😔 Statistika vaqtincha ishlamayapti. Birozdan keyin urinib ko'ring.")
     _vs_busy.add(uid)
-    prog = await bot.send_message(uid, f"⏳ <b>Kanallar solishtirilmoqda…</b>\n@{u1} va @{u2} — 1 daqiqagacha.")
+    prog = await bot.send_message(uid, "⏳ <b>Kanallar solishtirilmoqda…</b>\n" + ", ".join("@" + x for x in uns)
+                                  + " — 1–2 daqiqa.")
     try:
         cl = await AH.client(acc)
         if not cl:
@@ -4260,9 +4336,11 @@ async def run_vs(uid, u1, u2):
         since = datetime(datetime.now(TZ).year, 1, 1, tzinfo=TZ).timestamp()
         ia, ra, la = await _vs_one(cl, u1, since)
         ib, rb, lb = await _vs_one(cl, u2, since)
-        _st_user[uid] += [time.time(), time.time()]
+        _st_user[uid] += [time.time()] * len(uns)
         pr = q1("SELECT theme FROM st_pref WHERE uid=?", uid)
         theme = pr["theme"] if pr else "dark"
+        if len(uns) == 3:
+            return await vs3_send(uid, prog, [(ia, ra, la), (ib, rb, lb), await _vs_one(cl, uns[2], since)])
         png = await asyncio.to_thread(chstats.render_vs, ia, ra, ib, rb, user_lang(uid), BOT_USERNAME, la, lb, theme)
         ma, mb = chstats.vs_metrics(ia, ra), chstats.vs_metrics(ib, rb)
         wa, wb, tot = chstats.vs_score(ma, mb)
@@ -4275,19 +4353,18 @@ async def run_vs(uid, u1, u2):
                f"🔥 Faollik (ER): <b>{val['er'][0]}</b> — <b>{val['er'][1]}</b>\n"
                f"📝 Postlar: <b>{val['posts'][0]}</b> — <b>{val['posts'][1]}</b>\n\n{verdict}"
                f"\n\n🛡 @{BOT_USERNAME} — guruh va kanallaringiz uchun bot")
-        kb = InlineKeyboardMarkup(inline_keyboard=[[btn("⚖️ Boshqa kanallar", callback_data="stvs"),
-                                                    btn("📊 Statistika", callback_data="cstl")]])
-        await bot.send_photo(uid, BufferedInputFile(png, "solishtirish.png"), caption=cap[:1024], reply_markup=kb)
+        await share_send(uid, png, "solishtirish.png", cap, 0, [[btn("⚖️ Boshqa kanallar", callback_data="stvs"),
+                                                                btn("📊 Statistika", callback_data="cstl")]])
         try:
             await prog.delete()
         except Exception:
             pass
     except LookupError as e:
         await prog.edit_text(f"😕 {html.escape(str(e))}.\n\nFaqat <b>ochiq kanal</b> username'ini yuboring, masalan "
-                             f"<code>@kanal1 @kanal2</code>", reply_markup=InlineKeyboardMarkup(
+                             f"<code>@kanal1 @kanal2 @kanal3</code>", reply_markup=InlineKeyboardMarkup(
                                  inline_keyboard=[[btn("⚖️ Qayta urinish", callback_data="stvs")]]))
     except Exception as e:
-        log.warning("stats vs %s %s: %r", u1, u2, e)
+        log.warning("stats vs %s: %r", uns, e)
         if "Flood" in type(e).__name__ and acc:
             AH.ex("UPDATE ah_acc SET status='limited', until=? WHERE id=?", time.time() + 6 * 3600, acc["id"])
         try:
@@ -4296,6 +4373,45 @@ async def run_vs(uid, u1, u2):
             pass
     finally:
         _vs_busy.discard(uid)
+
+
+async def share_send(chat_id, png, fname, cap, cid, rows, reply_to=None, uid=0, kind="vs"):
+    """Rasmni «📤 Ulashish» tugmasi bilan yuboradi; ulashish uchun st_share ga yoziladi (uid=0 — istalgan odam ulasha oladi)."""
+    tok = secrets.token_urlsafe(6)
+    kb = InlineKeyboardMarkup(inline_keyboard=[[btn("📤 Ulashish", "primary", switch_inline_query=f"st {tok}")]] + rows)
+    try:
+        m = await bot.send_photo(chat_id, BufferedInputFile(png, fname), caption=cap[:1024], reply_markup=kb,
+                                 reply_to_message_id=reply_to)
+    except Exception:
+        m = await bot.send_photo(chat_id, BufferedInputFile(png, fname), caption=cap[:1024], reply_markup=kb)
+    ex("INSERT OR REPLACE INTO st_share(id, uid, fid, cap, at, cid, data, theme) VALUES(?,?,?,?,?,?,?,?)",
+       tok, uid, m.photo[-1].file_id, cap[:1024], time.time(), cid, json.dumps({"k": kind}), "")
+    return m
+
+
+async def vs3_send(uid, prog, items):
+    """⚖️ 3 ta kanal: rasm + qisqa matn + ulashish."""
+    png = await asyncio.to_thread(chstats.render_vs3, items, user_lang(uid), BOT_USERNAME)
+    ms = [chstats.vs_metrics(i, r) for i, r, _ in items]
+    score, _w = chstats.vs_score_n(ms)
+    best = max(score)
+    lead = score.index(best) if score.count(best) == 1 else None
+    val = [{k: s_ for k, _, s_ in m} for m in ms]
+    e = html.escape
+    nm = [("@" + i["username"]) if i.get("username") else e(i["title"]) for i, _, _ in items]
+    line = lambda ic, lab, k: f"{ic} {lab}: " + " — ".join(f"<b>{v[k]}</b>" for v in val)
+    verdict = (f"🏆 {nm[lead]} — {best} / {len(ms[0])} ko'rsatkichda oldinda" if lead is not None else
+               "🤝 Teng natija — " + " : ".join(map(str, score)))
+    cap = (f"⚖️ <b>{' vs '.join(e(i['title']) for i, _, _ in items)}</b>\n🗓 {items[0][0]['from']} — {items[0][0]['to']}\n\n"
+           + "\n".join([line("👥", "Obunachilar", "subs"), line("👁", "O'rtacha ko'rish", "avg"),
+                        line("🔥", "Faollik (ER)", "er"), line("📝", "Postlar", "posts")])
+           + f"\n\n{verdict}\n\n🛡 @{BOT_USERNAME} — guruh va kanallaringiz uchun bot")
+    await share_send(uid, png, "solishtirish.png", cap, 0, [[btn("⚖️ Boshqa kanallar", callback_data="stvs"),
+                                                            btn("📊 Statistika", callback_data="cstl")]])
+    try:
+        await prog.delete()
+    except Exception:
+        pass
 
 
 def stats_kb(cid, tok, theme):
@@ -5757,7 +5873,7 @@ async def main():
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
     GCMD = [("help", "📖 Barcha buyruqlar"), ("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
-            ("id", "🆔 Profil va ID"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"), ("about", "ℹ️ Guruh haqida"), ("info", "🪪 A'zo kartochkasi (javob qilib, adminlar)"), ("luck", "🎲 Omadli a'zo (adminlar)"), ("tarix", "✏️ Ism tarixi (javob qilib, adminlar)"),
+            ("id", "🆔 Profil va ID"), ("stats", "📊 Guruh statistikasi — rasm"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"), ("about", "ℹ️ Guruh haqida"), ("info", "🪪 A'zo kartochkasi (javob qilib, adminlar)"), ("luck", "🎲 Omadli a'zo (adminlar)"), ("tarix", "✏️ Ism tarixi (javob qilib, adminlar)"),
             ("warn", "⚠️ Warn (adminlar)"), ("unwarn", "➖ Unwarn (adminlar)"), ("mute", "🔇 Mute: /mute 1h (adminlar)"),
             ("unmute", "🔊 Unmute (adminlar)"), ("ban", "⛔ Ban (adminlar)"), ("unban", "✅ Unban (adminlar)"),
             ("del", "🗑 Xabarni o'chirish (adminlar)"), ("pin", "📌 Mahkamlash (adminlar)"),
