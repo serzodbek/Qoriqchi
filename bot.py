@@ -85,7 +85,7 @@ def user_lang(uid):
     r = q1("SELECT lang, lang_set FROM users WHERE user_id=?", uid)
     if r and r["lang_set"] and r["lang"] in i18n.LANGS:
         return r["lang"]
-    return _tg_lang.get(uid, "uz")
+    return "uz"           # 🇺🇿 tilni o'zi tanlamaguncha — doim o'zbekcha (Telegrami ruscha bo'lsa ham)
 
 
 def chat_lang(cid):
@@ -146,6 +146,10 @@ CREATE TABLE IF NOT EXISTS gadm(chat_id INTEGER, user_id INTEGER, PRIMARY KEY(ch
 CREATE TABLE IF NOT EXISTS sup_msg(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, frm TEXT, text TEXT, ts REAL,
                                    seen INTEGER DEFAULT 0, useen INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS sup_msg_uid ON sup_msg(uid, id);
+CREATE TABLE IF NOT EXISTS oldreq(chat_id INTEGER, user_id INTEGER, name TEXT, username TEXT, prem INTEGER, del INTEGER,
+    bot INTEGER, date REAL, PRIMARY KEY(chat_id, user_id));
+CREATE TABLE IF NOT EXISTS jrjob(chat_id INTEGER PRIMARY KEY, uid INTEGER, mode TEXT, active INTEGER, done INTEGER, sent INTEGER,
+    started REAL, note TEXT);
 CREATE TABLE IF NOT EXISTS catalog(chat_id INTEGER PRIMARY KEY, cat TEXT, descr TEXT, link TEXT, added REAL, uid INTEGER);
 CREATE TABLE IF NOT EXISTS adds_wait(chat_id INTEGER, adder INTEGER, adder_name TEXT, user_id INTEGER, ts REAL,
                                      PRIMARY KEY(chat_id, user_id));
@@ -712,6 +716,178 @@ _pscan = {}            # guruh -> premium hisoblash holati
 
 
 _pscan_sem = asyncio.Semaphore(1)       # bir vaqtda bitta tekshiruv (Telegram cheklovidan saqlanish)
+_jold = {}             # guruh -> eski zayavkalar bilan ishlash holati
+HDM_DAY = 40           # bitta yordamchi kuniga nechta odamga xabar yozadi (Telegram spam cheklovidan saqlanish)
+
+
+async def helper_rights_err(gid):
+    """Yordamchini kiritib, admin qilish uchun botda kerakli huquqlar bormi."""
+    try:
+        me_ = await bot.get_chat_member(gid, BOT_ID)
+    except Exception:
+        return "Bot bu yerda admin emas"
+    if not getattr(me_, "can_promote_members", False):
+        return "Botga «Admin qo'shish» huquqini bering — yordamchi akkaunt vaqtincha admin qilinadi"
+    if not getattr(me_, "can_invite_users", False):
+        return "Botga «Foydalanuvchilarni taklif qilish» huquqini bering"
+    return None
+
+
+async def with_helper(gid, call):
+    """Yordamchilar navbat bilan: havola yaratadi, admin qiladi, call(acc, link, promote) ni bajaradi.
+    Akkauntga bog'liq xato bo'lsa — keyingi yordamchi bilan."""
+    g = get_group(gid)
+    r = {"ok": False, "error": "Yordamchi akkaunt yo'q yoki bugungi limiti tugagan"}
+    tried = set()
+    while g:
+        acc = helper_next(tried)
+        if not acc:
+            break
+        tried.add(acc["id"])
+        _st_joins[(acc["id"], today())] += 1
+        link = None
+        if not g["username"]:
+            try:
+                link = (await bot.create_chat_invite_link(gid, name="Yordamchi: tekshiruv", member_limit=1,
+                                                          expire_date=int(time.time()) + 3600)).invite_link
+            except Exception as e:
+                log.info("yordamchi havolasi %s: %s", gid, e)
+
+        async def promote(u_id):
+            try:
+                await bot.promote_chat_member(gid, u_id, can_manage_chat=True, can_invite_users=True)
+                return None
+            except Exception as e:
+                log.info("yordamchi admin %s: %s", gid, e)
+                return "Bot yordamchini admin qila olmadi — botga «Admin qo'shish» huquqini bering"
+        try:
+            r = await call(acc, link, promote)
+        except Exception as e:
+            r = {"ok": False, "error": f"Xato: {type(e).__name__}"}
+        if link:
+            try:
+                await bot.revoke_chat_invite_link(gid, link)
+            except Exception:
+                pass
+        if r.get("ok") or not r.get("retry"):
+            break
+    return r
+
+
+def hdm_used():
+    return sget(f"hdm:{today()}") or {}
+
+
+def hdm_add(aid, n):
+    d = hdm_used()
+    d[str(aid)] = d.get(str(aid), 0) + n
+    sset(f"hdm:{today()}", d)
+
+
+def jr_dm_text(gid):
+    """Eski zayavkasi qabul qilinganlarga yordamchi yozadigan xabar (matn) — bot havolasi bilan."""
+    j = cfg(gid)["join"]
+    c = (j.get("dm") or {}).get("c") or sget("jdm_c")
+    g = get_group(gid)
+    title = g["title"] if g else ""
+    base = (c.get("text") if c else None) or None
+
+    def make(name):
+        t = base or fill(sget("txt_join_ok"), name=name, chat_title=title)
+        t = html.unescape(re.sub(r"<[^>]+>", "", t))
+        return f"{t}\n\n👉 @{BOT_USERNAME}"
+    return make
+
+
+async def jold_scan_run(uid, gid):
+    st = _jold[gid]
+    async with _pscan_sem:
+        g = get_group(gid)
+        r = await with_helper(gid, lambda acc, link, pr: AH.jr_scan(acc, gid, st, uname=g["username"], invite=link, promote=pr))
+    if r.get("ok"):
+        ex("DELETE FROM oldreq WHERE chat_id=?", gid)
+        for x in r["list"]:
+            ex("INSERT OR REPLACE INTO oldreq VALUES(?,?,?,?,?,?,?,?)", gid, x["id"], x["n"], x["u"], int(x["prem"]),
+               int(x["del"]), int(x["bot"]), x["date"])
+        c = cnt(gid)
+        c["jscan"] = int(time.time() * 1000)
+        ex("UPDATE groups SET cnt=? WHERE chat_id=?", json.dumps(c), gid)
+        _jold[gid] = {"run": False, "done": True}
+    else:
+        _jold[gid] = {"run": False, "error": r.get("error")}
+
+
+async def jold_do_run(uid, gid, mode):
+    st = _jold[gid]
+    async with _pscan_sem:
+        g = get_group(gid)
+        r = await with_helper(gid, lambda acc, link, pr: AH.jr_do(acc, gid, st, mode, uname=g["username"], invite=link, promote=pr))
+    if r.get("ok"):
+        if mode == "yes_prem":
+            ex("DELETE FROM oldreq WHERE chat_id=? AND prem=1 AND del=0", gid)
+        elif mode == "no_del":
+            ex("DELETE FROM oldreq WHERE chat_id=? AND del=1", gid)
+        else:
+            ex("DELETE FROM oldreq WHERE chat_id=?", gid)
+        _jold[gid] = {"run": False, "done": True, "n": r["done"], "mode": mode}
+    else:
+        _jold[gid] = {"run": False, "error": r.get("error")}
+
+
+async def jrjob_tick():
+    """✉️ «Xabar yozib qabul qilish»: har bir yordamchi kuniga HDM_DAY tagacha odamga yozib, qabul qiladi.
+    Qolganlari kutib turadi va ertasi kuni o'zi davom etadi."""
+    for j in q("SELECT * FROM jrjob WHERE active=1"):
+        gid = j["chat_id"]
+        if _jold.get(gid, {}).get("run") or not get_group(gid):
+            continue
+        used = hdm_used()
+        accs = [a for a in helper_accs() if used.get(str(a["id"]), 0) < HDM_DAY]
+        if not accs:
+            continue
+        st = _jold[gid] = {"run": True, "kind": "dm", "n": 0}
+        mk = jr_dm_text(gid)
+        g = get_group(gid)
+        res = {}
+        async with _pscan_sem:
+            async def call(acc, link, pr):
+                lim = HDM_DAY - hdm_used().get(str(acc["id"]), 0)
+                if lim <= 0:
+                    return {"ok": False, "retry": True, "error": "limit"}
+                rr = await AH.jr_do(acc, gid, st, j["mode"], uname=g["username"], invite=link, promote=pr, dm=mk, dm_limit=lim)
+                if rr.get("ok"):
+                    hdm_add(acc["id"], HDM_DAY if rr.get("flood") else rr["sent"])
+                return rr
+            res = await with_helper(gid, call)
+        if res.get("ok"):
+            ex("UPDATE jrjob SET done=done+?, sent=sent+? WHERE chat_id=?", res["done"], res["sent"], gid)
+            if not res.get("left"):
+                ex("UPDATE jrjob SET active=0 WHERE chat_id=?", gid)
+                ex("DELETE FROM oldreq WHERE chat_id=?", gid)
+                jj = q1("SELECT * FROM jrjob WHERE chat_id=?", gid)
+                try:
+                    await bot.send_message(jj["uid"], f"✅ <b>{html.escape(g['title'])}</b>: eski zayavkalar tugadi — "
+                                                      f"{N_(jj['done'])} kishi qabul qilindi, {N_(jj['sent'])} kishiga xabar yozildi.")
+                except Exception:
+                    pass
+            _jold[gid] = {"run": False}
+        else:
+            ex("UPDATE jrjob SET note=? WHERE chat_id=?", res.get("error"), gid)
+            _jold[gid] = {"run": False, "error": res.get("error")}
+
+
+def N_(n):
+    return f"{int(n or 0):,}".replace(",", " ")
+
+
+async def jrjob_loop():
+    await asyncio.sleep(90)
+    while True:
+        try:
+            await jrjob_tick()
+        except Exception as e:
+            log.warning("jrjob: %r", e)
+        await asyncio.sleep(600)
 
 
 async def pscan_run(uid, gid):
@@ -2831,12 +3007,49 @@ def add_kb():
     return InlineKeyboardMarkup(inline_keyboard=[[btn("➕ Guruhga qo'shish", url=add_link())]])
 
 
-def start_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [btn("🛡 Boshqaruv paneli", "primary", web_app=WebAppInfo(url=WEBAPP_URL))],
-        [btn("📊 Kanal statistikasi", callback_data="cstl")],
-        [btn("🎬 Video qo'llanma", "success", callback_data="vid:0")],
-        [btn("➕ Guruhga qo'shish", url=add_link())]])
+LANG_BTN = (("uz", "🇺🇿 O'zbekcha"), ("ru", "🇷🇺 Русский"), ("en", "🇬🇧 English"))
+
+
+def start_kb(uid=None):
+    rows = [[btn("🛡 Boshqaruv paneli", "primary", web_app=WebAppInfo(url=WEBAPP_URL))],
+            [btn("📊 Kanal statistikasi", callback_data="cstl")],
+            [btn("🎬 Video qo'llanma", "success", callback_data="vid:0")],
+            [btn("➕ Guruhga qo'shish", url=add_link())]]
+    r = q1("SELECT lang_set FROM users WHERE user_id=?", uid) if uid else None
+    if uid and not (r and r["lang_set"]):             # 🌐 til hali tanlanmagan — bir bosishda tanlash
+        rows.append([btn(("✓ " if k == "uz" else "") + t, callback_data=f"setlang:{k}") for k, t in LANG_BTN])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def user_cmds(uid, lang):
+    """Tilni tanlaganga shaxsiy chatdagi buyruqlar menyusi ham shu tilda."""
+    try:
+        if lang == "uz":
+            await bot.delete_my_commands(scope=BotCommandScopeChat(chat_id=uid))
+        else:
+            await bot.set_my_commands([BotCommand(command="start", description=TR.tr("🛡 Boshqaruv paneli", lang)),
+                                       BotCommand(command="stats", description=TR.tr("📊 Kanal statistikasi", lang))],
+                                      scope=BotCommandScopeChat(chat_id=uid))
+    except Exception as e:
+        log.info("shaxsiy buyruqlar %s: %s", uid, e)
+
+
+@dp.callback_query(F.data.startswith("setlang:"))
+async def set_lang_btn(cb: CallbackQuery):
+    lang = cb.data.split(":")[1]
+    lang = lang if lang in i18n.LANGS else "uz"
+    uid = cb.from_user.id
+    touch_user(cb.from_user)
+    ex("UPDATE users SET lang=?, lang_set=1 WHERE user_id=?", lang, uid)
+    i18n.CUR.set(lang)
+    await cb.answer({"uz": "✅ O'zbek tili tanlandi", "ru": "✅ Выбран русский язык", "en": "✅ English selected"}[lang])
+    if uid != OWNER_ID:
+        bg(user_cmds(uid, lang))
+    try:
+        await cb.message.delete()
+    except Exception:
+        pass
+    await bot.send_message(uid, start_text(cb.from_user), reply_markup=start_kb(uid))
 
 
 def start_text(u):
@@ -2893,7 +3106,7 @@ async def start(msg: Message, command: CommandObject):
         return await msg.answer(f"📜 <b>{html.escape(g['title'] if g else '')}</b>\nGuruh qoidalari tayyor 👇",
                                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn(
                                     "📖 Qoidalarni ochish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?rules={cid}"))]]))
-    await msg.answer(start_text(u), reply_markup=start_kb())
+    await msg.answer(start_text(u), reply_markup=start_kb(u.id))
     for pre in ("me", "top", "st", "id"):
         rest = arg[len(pre):]
         if arg.startswith(pre) and rest.lstrip("-").isdigit() and get_group(int(rest)):
@@ -3923,7 +4136,7 @@ async def reset_emoji(msg: Message, command: CommandObject):
 @dp.message(PRIV)
 async def private_any(msg: Message):
     touch_user(msg.from_user)
-    await msg.answer(start_text(msg.from_user), reply_markup=start_kb())
+    await msg.answer(start_text(msg.from_user), reply_markup=start_kb(msg.from_user.id))
 
 
 # ═══════════════════════ Web App API ═══════════════════════
@@ -4367,6 +4580,8 @@ async def api_action(request, user, body):
     if a == "lang":
         lang = body.get("lang") if body.get("lang") in i18n.LANGS else "uz"
         ex("UPDATE users SET lang=?, lang_set=1 WHERE user_id=?", lang, uid)
+        if uid != OWNER_ID:
+            bg(user_cmds(uid, lang))
         for gid in await my_groups(uid):              # siz boshqaradigan guruhlarga ham shu til
             if uid in await admins(gid):
                 c = cfg(gid)
@@ -4416,6 +4631,44 @@ async def api_action(request, user, body):
         return jres({"ok": True, "st": _pscan[gid]})
     if a == "pscan_st":
         return jres({"ok": True, "st": _pscan.get(gid) or {}, "scan": cnt(gid).get("pscan")})
+    if a in ("jold_scan", "jold_do"):                     # 📥 eski zayavkalar
+        if not AH or not AH.enabled or UB is None:
+            return jres({"ok": False, "error": "Bu imkoniyat hozir o'chiq"})
+        if _jold.get(gid, {}).get("run"):
+            return jres({"ok": True, "st": _jold[gid]})
+        if not helper_accs():
+            return jres({"ok": False, "error": "👑 Ega paneli → «Yordamchi akkauntlar»dan kamida bittasini qo'shing"
+                         if uid == OWNER_ID else "Bu imkoniyat hozircha mavjud emas — keyinroq urinib ko'ring"})
+        err_ = await helper_rights_err(gid)
+        if err_:
+            return jres({"ok": False, "error": err_})
+        if a == "jold_scan":
+            _jold[gid] = {"run": True, "kind": "scan", "n": 0}
+            bg(jold_scan_run(uid, gid))
+            return jres({"ok": True, "st": _jold[gid]})
+        mode = body.get("mode")
+        if mode not in ("yes_all", "no_all", "yes_prem", "no_del"):
+            return jres({"ok": False, "error": "mode"})
+        if body.get("dm") and uid == OWNER_ID and mode in ("yes_all", "yes_prem"):     # ✉️ xabar yozib qabul qilish
+            ex("INSERT OR REPLACE INTO jrjob VALUES(?,?,?,1,0,0,?,NULL)", gid, uid, mode, time.time())
+            bg(jrjob_tick())
+            return jres({"ok": True, "job": True})
+        _jold[gid] = {"run": True, "kind": "do", "n": 0, "mode": mode}
+        bg(jold_do_run(uid, gid, mode))
+        return jres({"ok": True, "st": _jold[gid]})
+    if a == "jold_st":
+        m = q1("SELECT COUNT(*) n, COALESCE(SUM(prem),0) p, COALESCE(SUM(del),0) d FROM oldreq WHERE chat_id=?", gid)
+        L = q("SELECT * FROM oldreq WHERE chat_id=? ORDER BY prem DESC, del ASC, date DESC LIMIT 60", gid)
+        jb = q1("SELECT * FROM jrjob WHERE chat_id=?", gid)
+        return jres({"ok": True, "st": _jold.get(gid) or {}, "scan": cnt(gid).get("jscan"),
+                     "meta": {"n": m["n"], "p": m["p"], "d": m["d"]},
+                     "list": [{"id": r["user_id"], "n": r["name"], "u": r["username"], "prem": bool(r["prem"]), "del": bool(r["del"]),
+                               "m": int((time.time() - (r["date"] or time.time())) // 60)} for r in L],
+                     "job": ({"active": bool(jb["active"]), "done": jb["done"], "sent": jb["sent"], "mode": jb["mode"],
+                              "note": jb["note"], "day": HDM_DAY * len(helper_accs())} if jb and uid == OWNER_ID else None)})
+    if a == "jold_stop" and uid == OWNER_ID:
+        ex("UPDATE jrjob SET active=0 WHERE chat_id=?", gid)
+        return jres({"ok": True})
     if a == "jmsg_del":
         if uid != OWNER_ID:
             return jres({"ok": False, "error": "forbidden"}, 403)
@@ -5074,7 +5327,13 @@ async def main():
             ("del", "🗑 Xabarni o'chirish (adminlar)"), ("pin", "📌 Mahkamlash (adminlar)"),
             ("unpin", "📌 Mahkamdan yechish (adminlar)"), ("lock", "🔒 Guruhni yopish: /lock 1h (adminlar)"),
             ("unlock", "🔓 Guruhni ochish (adminlar)")]
-    for lc, lang in ((None, "uz"), ("ru", "ru"), ("en", "en")):
+    for lc in ("ru", "en"):                    # eski ruscha/inglizcha umumiy menyularni olib tashlaymiz
+        for sc in (BotCommandScopeAllGroupChats(), None):
+            try:
+                await bot.delete_my_commands(scope=sc, language_code=lc) if sc else await bot.delete_my_commands(language_code=lc)
+            except Exception:
+                pass
+    for lc, lang in ((None, "uz"),):
         try:
             await bot.set_my_commands([BotCommand(command=c, description=TR.tr(d, lang) if lang != "uz" else d)
                                        for c, d in GCMD], scope=BotCommandScopeAllGroupChats(), language_code=lc)
@@ -5097,6 +5356,7 @@ async def main():
     bg(lock_loop())
     bg(catalog_loop())
     bg(gadm_loop())
+    bg(jrjob_loop())
     bg(adds_loop())
     bg(backup_loop())
     bg(night_loop())

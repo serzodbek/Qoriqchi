@@ -91,6 +91,12 @@ def _errs(*names):
     return tuple(e for e in (_err(n) for n in names) if e)
 
 
+class HelperErr(Exception):
+    def __init__(self, msg, retry=False):
+        super().__init__(msg)
+        self.msg, self.retry = msg, retry
+
+
 def tl_entities(ents, strip_emoji=False):
     """Bot API bezaklari → Telethon (offsetlar ikkalasida ham UTF-16)."""
     if not T:
@@ -806,6 +812,160 @@ class AutoSender:
                     await cl.delete_dialog(gid)
                 except Exception as e:
                     log.info("chiqish %s: %s", gid, e)
+
+    # ───────── 📥 Eski zayavkalar (bot qo'shilishidan oldingilar) — yordamchi akkaunt orqali ─────────
+    async def _enter(self, acc, gid, uname=None, invite=None, promote=None):
+        """Yordamchi guruh/kanalga kiradi va bot uni admin qiladi. (client, entity) yoki HelperErr."""
+        cl = await self.client(acc)
+        if not cl:
+            raise HelperErr("Yordamchi akkaunt ishlamayapti", True)
+        try:
+            ent = await cl.get_entity(gid)
+        except Exception:
+            ent = None
+        if ent is None or getattr(ent, "left", False):
+            try:
+                if uname:
+                    await cl(F.channels.JoinChannelRequest(uname))
+                elif invite:
+                    await cl(F.messages.ImportChatInviteRequest(invite.rsplit("/", 1)[-1].lstrip("+")))
+                else:
+                    raise HelperErr("Kirib bo'lmadi: botga «Foydalanuvchilarni taklif qilish» huquqini bering")
+            except _errs("UserAlreadyParticipantError"):
+                pass
+            except _errs("InviteRequestSentError"):
+                raise HelperErr("Havola so'rov orqali ishlayapti — bot yaratgan havola orqali kira olmadi")
+            except _errs("ChannelsTooMuchError", "FloodWaitError", "UserBannedInChannelError"):
+                raise HelperErr("Yordamchi hozir kira olmadi", True)
+            await asyncio.sleep(2)
+        me = await cl.get_me()
+        if promote:
+            err = await promote(me.id)
+            if err:
+                raise HelperErr(err)
+            await asyncio.sleep(2)
+        ent = await cl.get_entity(uname or gid)
+        return cl, ent
+
+    async def _leave(self, cl, gid):
+        try:
+            await asyncio.sleep(1)
+            await cl.delete_dialog(gid)
+        except Exception as e:
+            log.info("chiqish %s: %s", gid, e)
+
+    async def _importers(self, cl, ent, prog=None):
+        """Kutayotgan barcha zayavkalar: [{id, n, u, prem, del, date, inp}]"""
+        out, off_date, off_user = [], None, T.InputUserEmpty()
+        while True:
+            for attempt in range(3):
+                try:
+                    r = await cl(F.messages.GetChatInviteImportersRequest(peer=ent, offset_date=off_date, offset_user=off_user,
+                                                                           limit=100, requested=True))
+                    break
+                except _errs("FloodWaitError") as e:
+                    if getattr(e, "seconds", 60) > 120 or attempt == 2:
+                        raise
+                    await asyncio.sleep(e.seconds + 2)
+            users = {u.id: u for u in r.users}
+            for imp in r.importers:
+                u = users.get(imp.user_id)
+                if not u:
+                    continue
+                out.append({"id": u.id, "n": " ".join(x for x in (u.first_name, u.last_name) if x) or ("O'chirilgan akkaunt" if u.deleted else "?"),
+                            "u": u.username, "prem": bool(getattr(u, "premium", False)), "del": bool(getattr(u, "deleted", False)),
+                            "bot": bool(getattr(u, "bot", False)), "date": imp.date.timestamp() if imp.date else 0,
+                            "inp": T.InputUser(u.id, u.access_hash or 0)})
+            if prog is not None:
+                prog["n"] = len(out)
+            if len(r.importers) < 100:
+                break
+            last = r.importers[-1]
+            lu = users.get(last.user_id)
+            off_date, off_user = last.date, T.InputUser(last.user_id, lu.access_hash if lu else 0)
+            await asyncio.sleep(0.7)
+        return out
+
+    async def jr_scan(self, acc, gid, prog, uname=None, invite=None, promote=None):
+        if not HAVE_TELETHON or F is None:
+            return {"ok": False, "error": "Bu imkoniyat hozir o'chiq"}
+        cl = None
+        try:
+            cl, ent = await self._enter(acc, gid, uname, invite, promote)
+            L = await self._importers(cl, ent, prog)
+            return {"ok": True, "list": [{k: v for k, v in x.items() if k != "inp"} for x in L]}
+        except HelperErr as e:
+            return {"ok": False, "error": e.msg, "retry": e.retry}
+        except _errs("ChatAdminRequiredError"):
+            return {"ok": False, "error": "Yordamchiga zayavkalarni ko'rish huquqi berilmadi — botda «Admin qo'shish» huquqi bo'lsin"}
+        except _errs("FloodWaitError") as e:
+            return {"ok": False, "retry": True, "error": f"Telegram {getattr(e, 'seconds', 60) // 60 + 1} daqiqa kutishni so'radi"}
+        except Exception as e:
+            log.info("zayavka yuklash %s: %s", gid, e)
+            return {"ok": False, "error": f"Yuklab bo'lmadi: {type(e).__name__}"}
+        finally:
+            if cl:
+                await self._leave(cl, gid)
+
+    async def jr_do(self, acc, gid, prog, mode, uname=None, invite=None, promote=None, dm=None, dm_limit=0):
+        """mode: yes_all | no_all | yes_prem | no_del. dm — xabar matni (funksiya: ism → matn): qabul qilinganlarga
+        yordamchi shaxsiy xabar yozadi; dm_limit tadan ko'p emas — qolganlari kutib turadi (keyingi kun)."""
+        if not HAVE_TELETHON or F is None:
+            return {"ok": False, "error": "Bu imkoniyat hozir o'chiq"}
+        cl = None
+        done = sent = 0
+        flood = False
+        try:
+            cl, ent = await self._enter(acc, gid, uname, invite, promote)
+            yes = mode.startswith("yes")
+            if mode in ("yes_all", "no_all") and not (yes and dm):
+                L = await self._importers(cl, ent, prog)
+                await cl(F.messages.HideAllChatJoinRequestsRequest(peer=ent, approved=yes))
+                return {"ok": True, "done": len(L), "sent": 0, "left": 0}
+            L = await self._importers(cl, ent, prog)
+            pick = [x for x in L if (mode in ("yes_all", "no_all")) or (mode == "yes_prem" and x["prem"] and not x["del"])
+                    or (mode == "no_del" and x["del"])]
+            if yes and dm:
+                pick = [x for x in pick if not x["del"] and not x["bot"]][:max(0, dm_limit)]
+            prog.update(total=len(pick), done=0, sent=0)
+            for x in pick:
+                try:
+                    await cl(F.messages.HideChatJoinRequestRequest(peer=ent, user_id=x["inp"], approved=yes))
+                    done += 1
+                except _errs("FloodWaitError") as e:
+                    if getattr(e, "seconds", 60) > 120:
+                        break
+                    await asyncio.sleep(e.seconds + 2)
+                    continue
+                except Exception as e:
+                    log.info("zayavka %s/%s: %s", gid, x["id"], e)
+                    continue
+                if yes and dm and not flood:
+                    try:
+                        await cl.send_message(x["inp"], dm(x["n"]), link_preview=False)
+                        sent += 1
+                    except _errs("PeerFloodError", "FloodWaitError"):
+                        flood = True                                    # 🛑 Telegram cheklovi — bu akkaunt bugun yozmaydi
+                    except Exception:
+                        pass
+                    if flood:
+                        break
+                    await asyncio.sleep(random.uniform(8, 20))
+                else:
+                    await asyncio.sleep(0.35)
+                prog.update(done=done, sent=sent)
+            left = max(0, len([x for x in L if not x["del"] and not x["bot"]]) - done) if yes and dm else 0
+            return {"ok": True, "done": done, "sent": sent, "left": left, "flood": flood}
+        except HelperErr as e:
+            return {"ok": False, "error": e.msg, "retry": e.retry, "done": done, "sent": sent}
+        except _errs("ChatAdminRequiredError"):
+            return {"ok": False, "error": "Yordamchiga zayavkalarni boshqarish huquqi berilmadi"}
+        except Exception as e:
+            log.info("zayavka amal %s: %s", gid, e)
+            return {"ok": False, "error": f"Bajarib bo'lmadi: {type(e).__name__}", "done": done, "sent": sent}
+        finally:
+            if cl:
+                await self._leave(cl, gid)
 
     def once(self, key, sec=86400):
         if time.time() - self._once.get(key, 0) < sec:
