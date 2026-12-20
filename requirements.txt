@@ -3,3 +3,5 @@ aiohttp>=3.9
 telethon>=1.36
 cryptography>=42
 Pillow>=10.0
+numpy>=1.26
+opencv-python-headless>=4.8

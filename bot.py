@@ -42,6 +42,11 @@ from aiogram.types import (BotCommand, BotCommandScopeAllGroupChats, BotCommandS
                            MessageEntity)
 
 import clone as CL
+import hidden as HD
+try:
+    import userbot as UB
+except Exception:                      # Telethon/cryptography yo'q bo'lsa ham bot ishlayveradi
+    UB = None
 import chstats
 from premium import PremiumEmoji, PremiumMiddleware
 import i18n
@@ -254,14 +259,14 @@ def sset(k, v):
 def default_cfg():
     return {
         "spam": {"links": True, "ads": True, "forward": False, "flood": True, "mention": True, "media": False,
-                 "chan": True},
+                 "chan": True, "hidden": True},
         "words": ["kazino", "stavka"],
         "fake": {"on": True, "nophoto": False, "newacc": True, "arabic": True, "premium": False, "days": 7, "act": "kick"},
         "captcha": {"on": False},
         "imp": True, "alert": True,
         "force": {"on": False, "list": [], "test": False},
         "add": {"on": False, "need": 3},
-        "join": {"auto": True, "mode": "check", "delay": 0},
+        "join": {"auto": True, "mode": "check", "delay": 0, "dm": {"on": True, "c": None}},
         "wel": {"on": True},
         "rules": "",                                   # har bir guruh qoidalarni o'zi yozadi
         "rules_ts": 0,                                 # qoidalar oxirgi marta o'zgargan vaqt
@@ -379,6 +384,7 @@ async def admin_list(chat_id):
 
 _rights = {}
 RIGHT_NAME = {"can_restrict_members": "a'zolarni cheklash", "can_delete_messages": "xabarlarni o'chirish",
+              "can_invite_users": "foydalanuvchilarni taklif qilish",
               "can_pin_messages": "xabar mahkamlash", "can_change_info": "guruh ma'lumotlarini o'zgartirish"}
 
 
@@ -665,8 +671,144 @@ async def is_sub(ch, uid):
         m.status == ChatMemberStatus.RESTRICTED and getattr(m, "is_member", False))
 
 
+def f_got(chat_id, x, k=None):
+    k = k if k is not None else cnt(chat_id)
+    return max(0, k.get("sub", {}).get(x["id"], 0) - x.get("n0", 0))
+
+
+def f_state(chat_id, x, k=None):
+    """None — ishlayapti; 'time' — muddati tugadi; 'goal' — maqsad bajarildi."""
+    if x.get("done"):
+        return x["done"]
+    if x.get("until") and time.time() > x["until"]:
+        return "time"
+    if x.get("goal") and f_got(chat_id, x, k) >= x["goal"]:
+        return "goal"
+    return None
+
+
+def f_active(chat_id):
+    """Majburiy obunadagi hozir ishlayotgan kanallar. Tugaganlarini belgilab, adminlarga xabar beradi."""
+    c = cfg(chat_id)
+    k = cnt(chat_id)
+    out, changed = [], False
+    for x in c["force"]["list"]:
+        st_ = f_state(chat_id, x, k)
+        if not st_:
+            out.append(x)
+            continue
+        if not x.get("done"):
+            x["done"] = st_
+            changed = True
+            nm = html.escape(x.get("nm") or x["id"])
+            bg(notify(chat_id, "force", f"🏁 <b>{nm}</b>: {'maqsad bajarildi — ' + str(x['goal']) + ' ta obunachi' if st_ == 'goal' else 'muddati tugadi'}. "
+                                        "Majburiy obuna shu kanal uchun to'xtadi."))
+    if changed:
+        save_cfg(chat_id, c)
+    return out
+
+
+_pscan = {}            # guruh -> premium hisoblash holati
+
+
+_pscan_sem = asyncio.Semaphore(1)       # bir vaqtda bitta tekshiruv (Telegram cheklovidan saqlanish)
+
+
+async def pscan_run(uid, gid):
+    st = _pscan[gid]
+    async with _pscan_sem:
+        st["q"] = False
+        g = get_group(gid)
+        r = {"ok": False, "error": "Yordamchi akkaunt topilmadi"}
+        tried = set()
+        while g:
+            acc = helper_next(tried)
+            if not acc:
+                break
+            tried.add(acc["id"])
+            _st_joins[(acc["id"], today())] += 1
+            link = None
+            if not g["username"]:                      # yopiq guruh — bir martalik havola
+                try:
+                    link = (await bot.create_chat_invite_link(gid, name="Yordamchi: tekshiruv", member_limit=1,
+                                                              expire_date=int(time.time()) + 3600)).invite_link
+                except Exception as e:
+                    log.info("tekshiruv havolasi %s: %s", gid, e)
+
+            async def promote(u_id):
+                try:
+                    await bot.promote_chat_member(gid, u_id, can_manage_chat=True, can_invite_users=True)
+                    return None
+                except Exception as e:
+                    log.info("tekshiruv admin %s: %s", gid, e)
+                    return "Bot tekshiruv akkauntini admin qila olmadi — botga «Admin qo'shish» huquqini bering"
+
+            try:
+                full_ = await member_count(gid)
+            except Exception:
+                full_ = None
+            try:
+                r = await asyncio.wait_for(AH.premium_scan(acc, gid, st, uname=g["username"], invite=link, promote=promote,
+                                                           full_hint=full_), 900)
+            except asyncio.TimeoutError:
+                r = {"ok": False, "error": "Juda uzoq davom etdi — keyinroq qayta urinib ko'ring"}
+            except Exception as e:
+                r = {"ok": False, "error": f"Xato: {type(e).__name__}"}
+            if link:
+                try:
+                    await bot.revoke_chat_invite_link(gid, link)
+                except Exception:
+                    pass
+            if r.get("ok") or not r.get("retry"):          # akkauntga bog'liq xato bo'lsa — keyingi yordamchi
+                break
+    if r.get("ok"):
+        now = time.time()
+        ids = []
+        for x in r["list"]:
+            ids.append(x["id"])
+            ex("INSERT INTO members(chat_id, user_id, name, joined, seen, username, premium, msgs) VALUES(?,?,?,?,?,?,1,0) "
+               "ON CONFLICT(chat_id, user_id) DO UPDATE SET premium=1, name=excluded.name, username=excluded.username",
+               gid, x["id"], x["n"], now, now, x["u"])
+        if not r["part"]:                              # to'liq ro'yxat — premiumi tugaganlarni belgidan olamiz
+            if ids:
+                ex(f"UPDATE members SET premium=0 WHERE chat_id=? AND premium=1 AND user_id NOT IN ({','.join('?' * len(ids))})",
+                   gid, *ids)
+            else:
+                ex("UPDATE members SET premium=0 WHERE chat_id=?", gid)
+        c = cnt(gid)
+        c["pscan"] = {"ts": int(now * 1000), "total": r["total"], "prem": r["prem"], "acc": r["acc"], "part": r["part"],
+                      "full": r.get("full") or 0}
+        ex("UPDATE groups SET cnt=? WHERE chat_id=?", json.dumps(c), gid)
+        _pscan[gid] = {"run": False, "done": True, **c["pscan"]}
+    else:
+        _pscan[gid] = {"run": False, "error": r.get("error"), "noacc": r.get("noacc")}
+
+
+def ent_vis(text, ents):
+    """Bezaklar: (turi, ko'rinadigan matn). Telegram UTF-16 bilan sanaydi — aiogram o'zi to'g'ri kesadi."""
+    out = []
+    for e in ents or []:
+        try:
+            out.append((e.type, e.extract_from(text)))
+        except Exception:
+            out.append((e.type, ""))
+    return out
+
+
+async def qr_check(msg, u):
+    try:
+        buf = io.BytesIO()
+        await bot.download(msg.photo[-1].file_id, destination=buf)
+        if HD.has_qr(buf.getvalue()):
+            cnt_add(msg.chat.id, "hidden")
+            await delete(msg)
+            await warn(msg, f"🛡 {mention(u)}, yashirin reklama mumkin emas (rasm ichida QR-kod).", sec=20)
+    except Exception as e:
+        log.info("qr: %s", e)
+
+
 async def missing_subs(chat_id, uid, fresh=False):
-    lst = cfg(chat_id)["force"]["list"]
+    lst = f_active(chat_id)
     key = (chat_id, uid)
     if not fresh and key in _sub_ok and time.time() - _sub_ok[key] < 300:
         return []
@@ -683,6 +825,9 @@ async def missing_subs(chat_id, uid, fresh=False):
     if not miss:
         _sub_ok[key] = time.time()
     return miss
+
+
+_fmiss = {}            # (guruh, odam) -> ogohlantirilganda obuna bo'lmagan kanallar
 
 
 def sub_kb(chat_id, uid, lst):
@@ -783,6 +928,18 @@ async def on_bot_status(ev: ChatMemberUpdated):
         uid = ev.from_user.id if ev.from_user else 0
         if st == ChatMemberStatus.ADMINISTRATOR and time.time() - _st_wait.pop(uid, 0) < 1800:
             bg(run_stats(uid, ev.chat.id))          # /stats dan keyin kanalga qo'shildi — darhol hisobot
+        elif st == ChatMemberStatus.ADMINISTRATOR and uid and ev.old_chat_member.status != ChatMemberStatus.ADMINISTRATOR:
+            inv = getattr(ev.new_chat_member, "can_invite_users", False)
+            t_ = html.escape(ev.chat.title or "")
+            txt = f"✅ <b>«{t_}»</b> kanali ulandi!\n\n📥 Endi kanalga keladigan yangi zayavkalarni bot boshqaradi."
+            if not inv:
+                txt += ("\n\n⚠️ Botga <b>«Foydalanuvchilarni taklif qilish»</b> huquqini bering — aks holda u zayavkani "
+                        "qabul qila olmaydi.")
+            try:
+                await bot.send_message(uid, txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn(
+                    "📥 Zayavkalarni boshqarish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?join={ev.chat.id}"))]]))
+            except Exception:
+                pass
         return
     if st == ChatMemberStatus.ADMINISTRATOR and ev.old_chat_member.status == ChatMemberStatus.ADMINISTRATOR:
         return                                   # faqat huquqlar o'zgardi — qayta salom bermaymiz
@@ -906,7 +1063,8 @@ async def on_member(ev: ChatMemberUpdated):
 
 
 async def captcha_start(chat, u, tries=0, edit_mid=None):
-    """Yangi a'zoga oson savol: to'g'ri javobgacha yoza olmaydi. 2 marta xato yoki 2 daqiqa — guruhdan chiqariladi."""
+    """Yangi a'zoga oson savol: to'g'ri javobgacha yoza olmaydi. 3 ta urinish; topolmasa yoki 2 daqiqada javob bermasa —
+    guruhdan chiqarilmaydi, 24 soat yoza olmaydi."""
     if not tries:
         await mute(chat.id, u.id, 3600)
     q_, opts, ans = make_quiz(u.id, chat_lang(chat.id))
@@ -914,7 +1072,7 @@ async def captcha_start(chat, u, tries=0, edit_mid=None):
              for k in range(0, len(opts), 2)]
     kb = InlineKeyboardMarkup(inline_keyboard=rows_)
     txt = (fill(sget("txt_captcha"), u, chat.title) + f"\n\n<b>{html.escape(q_)}</b>"
-           + ("\n\n❗ Xato javob. Oxirgi urinish:" if tries else ""))
+           + (f"\n\n❗ Xato javob. Yana <b>{CAP_TRIES - tries}</b> ta urinish qoldi:" if tries else ""))
     try:
         if edit_mid:
             await bot.edit_message_text(txt, chat_id=chat.id, message_id=edit_mid, reply_markup=kb)
@@ -928,15 +1086,20 @@ async def captcha_start(chat, u, tries=0, edit_mid=None):
         bg(captcha_timeout(chat.id, u.id, mid))
 
 
-async def captcha_kick(chat_id, uid, mid):
+CAP_TRIES = 3                           # kapchada nechta urinish
+
+
+async def captcha_kick(chat_id, uid, mid, why="kapcha"):
+    """Kapchadan o'tolmadi — chiqarilmaydi, 24 soat yoza olmaydi."""
     _captcha.pop((chat_id, uid), None)
     try:
         await bot.delete_message(chat_id, mid)
     except Exception:
         pass
-    try:                                       # chiqarish (ban emas) — xohlasa qayta kira oladi
-        await bot.ban_chat_member(chat_id, uid)
-        await bot.unban_chat_member(chat_id, uid, only_if_banned=True)
+    try:
+        await mute(chat_id, uid, 86400)
+        r_ = q1("SELECT name FROM members WHERE chat_id=? AND user_id=?", chat_id, uid)
+        log_add(chat_id, "mute", None, note=f"{why} · 24 soat", uid=uid, name=r_["name"] if r_ else None)
     except Exception:
         pass
 
@@ -945,7 +1108,7 @@ async def captcha_timeout(chat_id, uid, mid, sec=120):
     await asyncio.sleep(sec)
     cur = _captcha.get((chat_id, uid))
     if cur and cur[0] == mid:
-        await captcha_kick(chat_id, uid, mid)
+        await captcha_kick(chat_id, uid, mid, "kapchaga javob bermadi")
 
 
 @dp.callback_query(F.data.startswith("cpq:"))
@@ -969,11 +1132,12 @@ async def captcha_answer(cb: CallbackQuery):
         if cfg(chat_id)["wel"]["on"]:
             await welcome(cb.message.chat, cb.from_user)
         return
-    if tries >= 1:
-        await cb.answer("❌ Yana xato. Guruhdan chiqarildingiz — qayta kirib urinib ko'rishingiz mumkin.", show_alert=True)
-        return await captcha_kick(chat_id, uid, mid)
-    await cb.answer("❌ Xato javob. Yana bir urinish bor.", show_alert=True)
-    await captcha_start(cb.message.chat, cb.from_user, tries=1, edit_mid=mid)
+    tries += 1
+    if tries >= CAP_TRIES:
+        await cb.answer(f"❌ {CAP_TRIES} marta xato. 24 soat yoza olmaysiz.", show_alert=True)
+        return await captcha_kick(chat_id, uid, mid, "kapchada 3 marta xato")
+    await cb.answer(f"❌ Xato javob. Yana {CAP_TRIES - tries} ta urinish bor.", show_alert=True)
+    await captcha_start(cb.message.chat, cb.from_user, tries=tries, edit_mid=mid)
 
 
 @dp.callback_query(F.data.startswith("cap:"))
@@ -1042,9 +1206,12 @@ async def check_sub_btn(cb: CallbackQuery):
     miss = await missing_subs(chat_id, uid, fresh=True)
     if miss:
         return await cb.answer("❌ Hali obuna bo'lmagansiz: " + ", ".join(c.get("nm") or c["id"] for c in miss), show_alert=True)
+    was = _fmiss.pop((chat_id, uid), None)
     for ch in cfg(chat_id)["force"]["list"]:
-        cnt_add(chat_id, "sub", 1, ch["id"])
+        if was is None or ch["id"] in was:
+            cnt_add(chat_id, "sub", 1, ch["id"])
     stat_add(chat_id, "sub")
+    f_active(chat_id)                       # maqsadga yetgan bo'lsa — darhol to'xtaydi
     _warned.pop((chat_id, uid), None)
     await cb.answer("✅ Rahmat! Endi yozishingiz mumkin.", show_alert=True)
     try:
@@ -2222,6 +2389,9 @@ async def guard(msg: Message):
             reason = "ko'p odamni belgilash mumkin emas"
         elif c["words"] and bad_word(text, c["words"]):
             reason = "taqiqlangan so'z ishlatildi"
+        elif s.get("hidden", True) and (hr := HD.check_text(text, ent_vis(text, ents))):
+            reason = f"yashirin reklama mumkin emas ({hr})"
+            cnt_add(chat.id, "hidden")
         elif s.get("media") and (msg.photo or msg.video or msg.document or msg.animation or msg.sticker):
             r = q1("SELECT joined FROM members WHERE chat_id=? AND user_id=?", chat.id, u.id)
             if r and time.time() - (r["joined"] or 0) < 86400:
@@ -2229,6 +2399,8 @@ async def guard(msg: Message):
         if reason:
             await delete(msg)
             return await warn(msg, f"🛡 {mention(u)}, {reason}.", sec=20)
+        if s.get("hidden", True) and msg.photo and HD.cv2 is not None:     # 📷 rasm ichidagi QR-kod
+            bg(qr_check(msg, u))
         a = c["add"]
         if a["on"]:
             r = q1("SELECT adds FROM members WHERE chat_id=? AND user_id=?", chat.id, u.id)
@@ -2241,6 +2413,7 @@ async def guard(msg: Message):
     if f["on"] and f["list"] and (not admin or f.get("test")) and u.id not in (1087968824, 777000):
         miss = await missing_subs(chat.id, u.id)
         if miss:
+            _fmiss[(chat.id, u.id)] = [x["id"] for x in miss]
             await delete(msg, spam=False)
             cnt_add(chat.id, "fdel")
             return await warn(msg, fill(sget("txt_force"), u), sub_kb(chat.id, u.id, miss), sec=60)
@@ -2427,13 +2600,49 @@ async def quiz_answer(cb: CallbackQuery):
         txt = f"❌ Javob noto'g'ri. «{title}» ga so'rovingizni adminlar o'zi ko'rib chiqadi."
         await cb.answer("❌ Noto'g'ri")
     try:
-        await cb.message.edit_text(f"{txt}\n\n<i>🛡 {html.escape(sget('bot_name'))} orqali</i>", reply_markup=jr_kb())
+        await cb.message.edit_text(f"{txt}\n\n<i>🛡 {html.escape(sget('bot_name'))} orqali</i>", reply_markup=InlineKeyboardMarkup(inline_keyboard=[jr_kb(chat_id)]))
     except Exception:
         pass
 
-def jr_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-        text=f"🛡 {sget('bot_name')} — botni ochish", url=f"https://t.me/{BOT_USERNAME}?start=jr")]])
+def jr_kb(chat_id=None, start_mode=False, chan=False):
+    """Zayavka xabari ostidagi tugma. «Botga kirgach» rejimida — shu tugma bosilganda qabul qilinadi."""
+    url = f"https://t.me/{BOT_USERNAME}?start=jr{abs(chat_id)}" if chat_id else f"https://t.me/{BOT_USERNAME}?start=jr"
+    txt = (f"✅ {'Kanalga' if chan else 'Guruhga'} kirish uchun shu yerni bosing" if start_mode
+           else f"🛡 {sget('bot_name')} — botni ochish")
+    return [InlineKeyboardButton(text=txt, url=url)]
+
+
+def c_view(c):
+    """Saqlangan xabarning ilovada ko'rsatiladigan ko'rinishi."""
+    if not c:
+        return {"has": False}
+    return {"has": True, "type": c.get("type"), "text": (c.get("text") or "")[:1500], "btns": c.get("btns") or [],
+            "ents": [e for e in c.get("ents") or [] if e.get("type") in ("bold", "italic", "underline", "strikethrough",
+                                                                        "text_link", "custom_emoji", "code", "spoiler")]}
+
+
+async def send_jr_dm(chat, u, to, approve, start_mode):
+    """💌 Zayavka tashlaganga xabar: egasi botda yozgan xabar (bo'lmasa — tayyor matn) + tugma."""
+    j = cfg(chat.id)["join"]
+    c = (j.get("dm") or {}).get("c") or sget("jdm_c")
+    chan = chat.type == ChatType.CHANNEL
+    extra = jr_kb(chat.id, start_mode, chan)
+    try:
+        if c:
+            rows = [[InlineKeyboardButton(text=b["t"], url=b["u"]) for b in r] for r in (c.get("btns") or [])]
+            await send_content(to, c, InlineKeyboardMarkup(inline_keyboard=rows + [extra]))
+        else:
+            tpl = sget("txt_join_ok") if approve else sget("txt_join_wait")
+            body = fill(tpl, name=uname(u), chat_title=chat.title or "")
+            if start_mode:
+                body += "\n\n👇 Qabul qilinishi uchun pastdagi tugmani bosing."
+            await bot.send_message(to, f"{body}\n\n<i>🛡 {html.escape(sget('bot_name'))} orqali</i>",
+                                   reply_markup=InlineKeyboardMarkup(inline_keyboard=[extra]))
+        cnt_add(chat.id, "jdm")
+        return True
+    except Exception as e:
+        log.info("zayavka xabari %s: %s", u.id, e)
+        return False
 
 
 @dp.chat_join_request()
@@ -2450,17 +2659,16 @@ async def on_request(req: ChatJoinRequest):
         if not await send_quiz(req, chat, u):
             ex("UPDATE requests SET qstate='nodm' WHERE chat_id=? AND user_id=?", chat.id, u.id)
         return
-    auto = j["auto"] and j["mode"] != "manual"
+    start_mode = j["auto"] and j["mode"] == "start"
+    auto = j["auto"] and j["mode"] not in ("manual", "start")
     approve = auto and not (j["mode"] == "check" and bad)
     # 💌 zayavka tashlaganga bot birinchi yozadi (Telegram 5 daqiqa ichida, qaror qilinmasdan oldin ruxsat beradi)
-    if not bad:
-        tpl = sget("txt_join_ok") if approve else sget("txt_join_wait")
-        body = fill(tpl, name=uname(u), chat_title=chat.title or "")
-        try:
-            await bot.send_message(req.user_chat_id or u.id, f"{body}\n\n<i>🛡 {html.escape(sget('bot_name'))} orqali</i>",
-                                   reply_markup=jr_kb())
-        except Exception:
-            pass
+    if not bad and ((j.get("dm") or {}).get("on", True) or start_mode):
+        sent = await send_jr_dm(chat, u, req.user_chat_id or u.id, approve, start_mode)
+        if start_mode and not sent:
+            ex("UPDATE requests SET qstate='nodm' WHERE chat_id=? AND user_id=?", chat.id, u.id)
+    if start_mode:                                    # 🤖 botga kirib tugmani bosganda qabul qilinadi
+        return
     if not auto:
         if once(("jr", chat.id), 1800):
             n = q1("SELECT COUNT(*) n FROM requests WHERE chat_id=? AND status='pending'", chat.id)["n"]
@@ -2667,6 +2875,18 @@ async def start(msg: Message, command: CommandObject):
         await credit_ref(ref, u)
     if arg == "stats":
         return await cmd_stats(msg)
+    if arg.startswith("jr") and arg[2:].isdigit():          # 📥 zayavka xabaridagi tugma orqali keldi
+        cid = -int(arg[2:])
+        r = q1("SELECT status FROM requests WHERE chat_id=? AND user_id=?", cid, u.id)
+        if r and once(("jst", cid, u.id), 86400 * 30):
+            cnt_add(cid, "jst")
+        g = get_group(cid)
+        if r and r["status"] == "pending" and cfg(cid)["join"].get("mode") == "start" and cfg(cid)["join"].get("auto"):
+            if await decide(cid, u.id, True):
+                t_ = html.escape(g["title"] if g else "")
+                link = f"https://t.me/{g['username']}" if g and g["username"] else None
+                await msg.answer(f"✅ <b>«{t_}»</b> ga qabul qilindingiz! 🎉",
+                                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn("➡️ O'tish", url=link)]]) if link else None)
     if arg.startswith("rules_") and arg[6:].lstrip("-").isdigit():
         cid = int(arg[6:])
         g = get_group(cid)
@@ -2883,6 +3103,12 @@ async def ask_start(uid, k, **d):
         txt = ("🎧 <b>Support</b>\n\nSavol, muammo yoki taklifingizni shu yerga yozing 👇\n\n"
                "• Matn, rasm, video yoki ovozli xabar yuborishingiz mumkin\n"
                "• Javobni shu chatda olasiz")
+    elif k == "jmsg":
+        g = get_group(-int(d.get("pid") or 0))
+        txt = (f"💌 <b>Zayavka xabari</b> — {('«' + html.escape(g['title']) + '»') if g else 'hamma guruh va kanallar uchun'}\n\n"
+               "Zayavka tashlagan har bir odamga bot yuboradigan xabarni shu yerga yuboring 👇\n\n"
+               "• Matn, rasm, video yoki GIF\n• Tugmalarni (kanalingiz, saytingiz) keyingi qadamda qo'shasiz\n"
+               "• Ostiga bot o'z tugmasini qo'shadi — bosganlar botga ham obuna bo'ladi")
     elif k == "ahbtn":
         try:
             await bot.send_message(uid, BTN_HELP, reply_markup=cancel_kb())
@@ -2915,7 +3141,14 @@ async def show_draft(uid, k, c, pid=0):
     # tugmali avto xabar «via @bot» ketadi — Telegram u yerda premium emojini qabul qilmaydi
     prem_lost = k == "ah" and c.get("btns") and any(e.get("type") == "custom_emoji" for e in c.get("ents") or [])
     view = {**c, "ents": [e for e in c.get("ents") or [] if e.get("type") != "custom_emoji"]} if prem_lost else c
-    await send_content(uid, view, kb_of(c.get("btns")))
+    if k == "jmsg":                    # ko'rinishda bot tugmasi ham bo'lsin
+        g_ = get_group(-pid)
+        sm = cfg(-pid)["join"].get("mode") == "start" if g_ else False
+        kb_ = kb_of(c.get("btns"))
+        rows_ = (kb_.inline_keyboard if kb_ else []) + [jr_kb(-pid, sm, bool(g_ and g_["type"] == "channel"))]
+        await send_content(uid, view, InlineKeyboardMarkup(inline_keyboard=rows_))
+    else:
+        await send_content(uid, view, kb_of(c.get("btns")))
     rows = [[btn("➕ Tugma qo'shish", callback_data=f"ask:btn:{k}:{pid}")]]
     if c.get("btns"):
         rows[0].append(btn("🗑 Tugmalarni olib tashlash", callback_data=f"ask:clr:{k}:{pid}"))
@@ -2929,8 +3162,9 @@ async def show_draft(uid, k, c, pid=0):
     else:
         rows.append([btn("🔄 Boshqa xabar yuborish", callback_data=f"ask:new:{k}:{pid}")])
         rows.append([panel_btn()])
-        head = ("✅ <b>Avto xabar saqlandi</b>" if k == "ah" else "✅ <b>Takroriy xabar saqlandi</b>") + \
-               "\nGuruhlarga aynan yuqoridagidek ketadi 👆"
+        head = ("✅ <b>Avto xabar saqlandi</b>" if k == "ah" else "✅ <b>Zayavka xabari saqlandi</b>" if k == "jmsg"
+                else "✅ <b>Takroriy xabar saqlandi</b>") + \
+               ("\nZayavka tashlaganlarga aynan yuqoridagidek ketadi 👆" if k == "jmsg" else "\nGuruhlarga aynan yuqoridagidek ketadi 👆")
         if k == "ah" and c.get("btns"):
             head += "\n\n<i>🔘 Tugmali xabar akkauntingizdan «via @" + BOT_USERNAME + "» orqali ketadi.</i>"
         if prem_lost:
@@ -2952,6 +3186,10 @@ def draft_get(uid, k, pid=0):
         return p.get("c") if p else None
     if k == "bc":
         return _bc_draft.get(uid, {}).get("c")
+    if k == "jmsg":
+        if not pid:
+            return sget("jdm_c")
+        return (cfg(-pid)["join"].get("dm") or {}).get("c") if get_group(-pid) else None
     return None
 
 
@@ -2966,6 +3204,13 @@ async def draft_put(uid, k, c, pid=0, path=None):
             ex("UPDATE posts SET data=? WHERE id=?", json.dumps(p, ensure_ascii=False), pid)
     elif k == "bc":
         _bc_draft.setdefault(uid, {})["c"] = c
+    elif k == "jmsg" and not pid:
+        sset("jdm_c", c)
+    elif k == "jmsg" and get_group(-pid):
+        gc = cfg(-pid)
+        gc["join"].setdefault("dm", {"on": True})["c"] = c
+        gc["join"]["dm"]["on"] = True
+        save_cfg(-pid, gc)
 
 
 async def ah_download(uid, c, aid=0):
@@ -3148,6 +3393,8 @@ async def ask_button(cb: CallbackQuery):
         return
     if k == "bc" and uid != OWNER_ID:
         return await cb.answer()
+    if k == "jmsg" and uid != OWNER_ID:
+        return await cb.answer("⛔ Ruxsat yo'q", show_alert=True)
     if act == "btn":
         ask_set(uid, k="btn", of=k, pid=pid)
         await cb.answer()
@@ -3305,10 +3552,34 @@ async def stats_button(cb: CallbackQuery):
     bg(run_stats(cb.from_user.id, cid))
 
 
+def helper_accs():
+    """🤖 Ega panelidan qo'shilgan yordamchi akkauntlar (kuniga 40 tadan ko'p joyga kirmaydi)."""
+    if not AH or not AH.enabled or UB is None:
+        return []
+    day = today()
+    return [a for a in AH.accs(UB.HELPER, alive=True) if a["status"] == "ok" and _st_joins[(a["id"], day)] < 40]
+
+
+def helper_next(skip=()):
+    """Yordamchilardan navbatdagisi — 1 ta bo'lsa ham, 10 ta bo'lsa ham navbat bilan."""
+    accs = [a for a in sorted(helper_accs(), key=lambda a: a["id"]) if a["id"] not in skip]
+    if not accs:
+        return None
+    nxt = next((a for a in accs if a["id"] > _hlp_rot[0]), accs[0])     # oxirgisidan keyingisi, oxirida — boshidan
+    _hlp_rot[0] = nxt["id"]
+    return nxt
+
+
+_hlp_rot = [0]
+
+
 def _stats_acc():
-    """Bot egasining texnik akkauntlaridan navbatdagisi (kuniga 40 tadan ko'p kanalga kirmaydi)."""
+    """/stats uchun: avval yordamchi akkauntlar; ular yo'q bo'lsa — eski usulda egasining akkauntlari."""
     if not AH or not AH.enabled:
         return None
+    h = helper_next()
+    if h:
+        return h
     day = today()
     accs = [a for a in AH.accs(OWNER_ID, alive=True) if a["status"] == "ok" and _st_joins[(a["id"], day)] < 40]
     if not accs:
@@ -3777,25 +4048,30 @@ async def group_view(chat_id, uid=None):
     wait = sum(1 for (cid, _), v in _warned.items() if cid == chat_id and time.time() - v[0] < 86400)
     flist = []
     for x in c["force"]["list"]:
-        flist.append({**x, "n": k.get("sub", {}).get(x["id"], 0), "ok": await bot_admin_in(x["id"])})
+        flist.append({**x, "n": k.get("sub", {}).get(x["id"], 0), "got": f_got(chat_id, x, k), "st": f_state(chat_id, x, k),
+                      "until": (x.get("until") or 0) * 1000, "ok": await bot_admin_in(x["id"])})
     now = time.time()
     return {
         "id": chat_id, "name": g["title"], "type": g["type"], "mem": await member_count(chat_id), "uname": g["username"],
         "ph": ph_url("c", chat_id),
         "spam": c["spam"], "words": c["words"], "fake": {**c["fake"], "dead": k.get("dead", 0)},
         "captcha": c["captcha"], "imp": c.get("imp", True), "alert": c.get("alert", True),
-        "imp_names": c.get("imp_names", []), "clones": k.get("clones", 0),
+        "imp_names": c.get("imp_names", []), "clones": k.get("clones", 0), "hidden_n": k.get("hidden", 0),
         "clone_log": [{"n": r["name"] or "?", "note": r["note"] or "", "m": int((time.time() - r["ts"]) // 60)}
                       for r in q("SELECT * FROM logs WHERE chat_id=? AND kind='clone' ORDER BY ts DESC LIMIT 20", chat_id)],
         "force": {"on": c["force"]["on"], "test": c["force"].get("test", False), "list": flist, "wait": wait,
+                  "d7": d["sub"][-7:],
                   "del": k.get("fdel", 0)},
         "add": c["add"], "top": [{"n": r["name"], "v": r["adds"]} for r in top],
         "active": [{"n": r["name"] or "?", "u": r["username"], "v": r["cnt"]} for r in act],
-        "prem": {"n": prem_n, "seen": seen_n, "list": [{"n": r["name"], "u": r["username"],
+        "prem": {"n": prem_n, "seen": seen_n, "scan": k.get("pscan"), "list": [{"n": r["name"], "u": r["username"],
                                                         "m": int((now - (r["seen"] or now)) // 60)} for r in prem]},
         "log": [{"k": r["kind"], "t": LOG_TXT.get(r["kind"], r["kind"]), "n": r["name"] or "?", "note": r["note"] or "",
                  "m": int((now - r["ts"]) // 60)} for r in logs],
         "join": {**c["join"], "today": d["joins"][-1], "week": sum(d["joins"][-7:]), "total": jt,
+                 **({"dm": {"on": (c["join"].get("dm") or {}).get("on", True), "c": c_view((c["join"].get("dm") or {}).get("c")),
+                            "g": c_view(sget("jdm_c"))},
+                     "dm_n": k.get("jdm", 0), "st_n": k.get("jst", 0)} if uid == OWNER_ID else {"dm": None}),
                  "pending": [{"uid": r["user_id"], "n": r["name"], "u": r["username"], "ph": ph_url("u", r["user_id"]),
                               "m": int((now - r["ts"]) // 60), "photo": bool(r["photo"]), "acc": r["acc"],
                               "ok": bool(r["ok"]), "q": r["qstate"]} for r in pend]},
@@ -3946,11 +4222,24 @@ def clean_cfg(new, old):
     fo = new.get("force", {})
     lst = []
     old_links = {x["id"]: x.get("link") for x in (old.get("force") or {}).get("list", [])}
+    old_items = {x["id"]: x for x in (old.get("force") or {}).get("list", [])}
     for x in fo.get("list", [])[:10]:
         i = str(x.get("id", "")).strip()
         if re.fullmatch(r"https?://t\.me/[A-Za-z0-9_]{4,32}/?", i):
             i = "@" + i.rstrip("/").rsplit("/", 1)[1]
         item = {"t": "guruh" if x.get("t") == "guruh" else "kanal", "id": i}
+        try:                                                    # ⏳ muddat (unix soniya) va 🎯 obunachi maqsadi
+            gl = max(0, min(10 ** 7, int(x.get("goal") or 0)))
+            un = int(x.get("until") or 0)
+            un = un if un > 0 else 0
+        except (TypeError, ValueError):
+            gl, un = 0, 0
+        item.update(goal=gl, until=un)
+        ox = old_items.get(i)
+        if ox and ox.get("goal", 0) == gl and ox.get("until", 0) == un:     # o'zgarmagan — hisob va holat saqlanadi
+            for kk in ("n0", "done"):
+                if kk in ox:
+                    item[kk] = ox[kk]
         if re.fullmatch(r"@[A-Za-z0-9_]{4,32}", i):
             lst.append(item)
         elif re.fullmatch(r"-100\d{5,}", i):          # yopiq kanal/guruh — bot o'zi taklif havolasi yaratadi
@@ -3968,8 +4257,10 @@ def clean_cfg(new, old):
     j = new.get("join", {})
     d = int(j.get("delay") or 0)
     c["join"] = {"auto": bool(j.get("auto")),
-                 "mode": j.get("mode") if j.get("mode") in ("all", "check", "manual", "quiz") else "check",
-                 "delay": d if d in (0, 1, 5, 60) else 0}
+                 "mode": j.get("mode") if j.get("mode") in ("all", "check", "manual", "quiz", "start") else "check",
+                 "delay": d if d in (0, 1, 5, 60) else 0,
+                 # 💌 xabarning o'zi faqat bot orqali o'zgaradi — bu yerda faqat yoqish/o'chirish
+                 "dm": {"on": bool((j.get("dm") or {}).get("on", True)), "c": ((old.get("join") or {}).get("dm") or {}).get("c")}}
     c["wel"] = {"on": bool(new.get("wel", {}).get("on"))}
     c["rules"] = old.get("rules", c["rules"])          # qoidalar faqat bot orqali o'zgaradi
     c["rules_ts"] = old.get("rules_ts", 0)
@@ -3998,14 +4289,23 @@ async def api_save(request, user, body):
     old_c = cfg(gid)
     old = {x["id"] for x in old_c["force"]["list"]}
     c = clean_cfg(body.get("cfg", {}), old_c)
+    if user["id"] != OWNER_ID:                 # 🤫 zayavka xabari sozlamalari faqat bot egasida
+        c["join"]["dm"] = old_c["join"].get("dm") or {"on": True, "c": None}
+        if (c["join"]["mode"] == "start") != (old_c["join"].get("mode") == "start"):
+            c["join"]["mode"] = old_c["join"].get("mode", "check")
     if user["id"] != OWNER_ID:                 # 🔒 o'zgargan bo'limlar uchun kerakli huquq bormi
         base = clean_cfg(old_c, old_c)          # bir xil ko'rinishda solishtirish (None ≈ [] va h.k.)
         need = {RIGHT_OF.get(k) for k in c if c.get(k) != base.get(k)} - {None}
+        if (get_group(gid) or {"type": ""})["type"] == "channel":      # kanalda zayavka uchun «taklif qilish» huquqi
+            need = {"can_invite_users" if r == "can_restrict_members" else r for r in need}
         lack = [r for r in need if not await has_right(gid, user["id"], r)]
         if lack:
             return jres({"ok": False, "error": "🔒 Buning uchun «" + "», «".join(RIGHT_NAME[r] for r in lack)
                                                 + "» huquqi kerak"})
+    subs_ = cnt(gid).get("sub", {})
     for x in c["force"]["list"]:
+        if "n0" not in x:
+            x["n0"] = subs_.get(x["id"], 0)
         if x["id"].startswith("-100") and not x.get("link"):
             try:
                 x["link"] = (await bot.create_chat_invite_link(int(x["id"]), name="Yordamchi: majburiy obuna")).invite_link
@@ -4082,6 +4382,50 @@ async def api_action(request, user, body):
     if a in ("approve", "decline"):
         ok = await decide(gid, int(body.get("uid", 0)), a == "approve")
         return jres({"ok": ok, "error": None if ok else "So'rov eskirgan"})
+    if a == "jold":                                    # 📥 bot qo'shilishidan oldingi zayavkalar
+        if not AH or not AH.enabled:
+            return jres({"ok": False, "error": "Bu imkoniyat hozir o'chiq"})
+        try:
+            r = await asyncio.wait_for(AH.old_requests(uid, gid, bool(body.get("approve"))), 60)
+        except asyncio.TimeoutError:
+            r = {"ok": False, "error": "Telegram javob bermadi, qayta urinib ko'ring"}
+        return jres(r)
+    if a == "pscan":                                   # 💎 premium a'zolarni to'liq hisoblash
+        if not AH or not AH.enabled:
+            return jres({"ok": False, "error": "Bu imkoniyat hozir o'chiq"})
+        cur_ = _pscan.get(gid)
+        if cur_ and cur_.get("run"):
+            return jres({"ok": True, "st": cur_})
+        last_ = (cnt(gid).get("pscan") or {}).get("ts", 0) / 1000
+        if uid != OWNER_ID and time.time() - last_ < 1800:
+            return jres({"ok": False, "error": f"Qayta hisoblash {int((1800 - (time.time() - last_)) // 60) + 1} daqiqadan keyin mumkin"})
+        if not helper_accs():
+            return jres({"ok": False, "error": "Tekshiruv hozircha mavjud emas — keyinroq urinib ko'ring"
+                         if uid != OWNER_ID else "👑 Ega paneli → «Yordamchi akkauntlar»dan kamida bitta akkaunt qo'shing"})
+        try:
+            me_ = await bot.get_chat_member(gid, BOT_ID)
+            if not getattr(me_, "can_promote_members", False):
+                return jres({"ok": False, "nopro": True, "error": "Botga «Admin qo'shish» huquqini bering — tekshiruv akkaunti "
+                                                                 "vaqtincha admin qilinadi, shunda hamma a'zolar ko'rinadi"})
+            if not get_group(gid)["username"] and not getattr(me_, "can_invite_users", False):
+                return jres({"ok": False, "error": "Botga «Foydalanuvchilarni taklif qilish» huquqini ham bering"})
+        except Exception as e:
+            return jres({"ok": False, "error": "Bot bu yerda admin emas"})
+        _pscan[gid] = {"run": True, "n": 0, "p": 0, "q": _pscan_sem.locked()}
+        bg(pscan_run(uid, gid))
+        return jres({"ok": True, "st": _pscan[gid]})
+    if a == "pscan_st":
+        return jres({"ok": True, "st": _pscan.get(gid) or {}, "scan": cnt(gid).get("pscan")})
+    if a == "jmsg_del":
+        if uid != OWNER_ID:
+            return jres({"ok": False, "error": "forbidden"}, 403)
+        if body.get("all"):
+            sset("jdm_c", None)
+            return jres({"ok": True})
+        c_ = cfg(gid)
+        c_["join"].setdefault("dm", {"on": True})["c"] = None
+        save_cfg(gid, c_)
+        return jres({"ok": True})
     if a == "approve_all":
         n = 0
         for r in q("SELECT user_id FROM requests WHERE chat_id=? AND status='pending'", gid):
@@ -4121,6 +4465,7 @@ async def api_owner_state(request, user, body):
         "spam_today": q1("SELECT COALESCE(SUM(spam),0) n FROM stats WHERE day=?", today())["n"],
         "ah": AH.counts() if AH else {"acc": 0, "run": 0},
         "st_acc": len([x for x in AH.accs(OWNER_ID, alive=True) if x["status"] == "ok"]) if AH else 0,
+        "hlp": len([x for x in AH.accs(UB.HELPER, alive=True) if x["status"] == "ok"]) if AH and UB else 0,
         "sup_unread": n("SELECT COUNT(*) n FROM sup_msg WHERE frm='u' AND seen=0"),
         "cat_wait": n("SELECT COUNT(*) n FROM catalog WHERE st='wait'"),
         "health": health(), "news": news_get()},
@@ -4201,6 +4546,11 @@ async def api_ask(request, user, body):
             return jres({"ok": False, "error": "forbidden"}, 403)
         if uid != OWNER_ID and not await has_right(d["gid"], uid, "can_change_info"):
             return jres({"ok": False, "error": "Buning uchun «Guruh ma'lumotlarini o'zgartirish» huquqi kerak"})
+    elif k == "jmsg":
+        gid_ = int(body.get("gid") or 0)
+        if uid != OWNER_ID or (gid_ and not get_group(gid_)):
+            return jres({"ok": False, "error": "forbidden"}, 403)
+        d["pid"] = abs(gid_)
     elif k == "sup":
         pass
     elif k == "tpl":
@@ -4532,9 +4882,49 @@ async def api_cat(request, user, body):
         return jres({"ok": True, "item": cat_view(r, full=True, mine=gid in mine or uid == OWNER_ID)})
     rows = q("""SELECT c.*, g.title, g.mem, g.type FROM catalog c JOIN groups g ON g.chat_id=c.chat_id
                 WHERE g.active=1 ORDER BY c.ver DESC, g.mem DESC LIMIT 600""")
-    items = [cat_view(r, mine=r["chat_id"] in mine) for r in rows
-             if (r["st"] or "ok") == "ok" or r["chat_id"] in mine]
+    actm = {r_["chat_id"]: r_["n"] for r_ in q("SELECT chat_id, SUM(cnt) n FROM activity WHERE week IN (?,?) GROUP BY chat_id",
+                                                 week_key(), week_key(1))}
+    items = []
+    for r in rows:
+        if (r["st"] or "ok") == "ok" or r["chat_id"] in mine:
+            v = cat_view(r, mine=r["chat_id"] in mine)
+            n_ = actm.get(r["chat_id"], 0) or 0          # 🔥 faollik — saralash uchun
+            v["act"] = n_
+            v["lvl"] = "🔥 Juda faol" if n_ >= 1000 else "⚡ Faol" if n_ >= 200 else "🙂 O'rtacha" if n_ >= 30 else "😴 Sokin"
+            items.append(v)
     return jres({"ok": True, "cats": CATS, "items": items[:500], "mine": mine})
+
+
+@owner_only
+async def api_owner_hlp(request, user, body):
+    """🤖 Yordamchi akkauntlar: ro'yxat, qo'shish (kod → parol), o'chirish."""
+    if not AH or not AH.enabled:
+        return jres({"ok": False, "error": "Telethon sozlanmagan (API_ID / API_HASH)"})
+    act = body.get("act")
+    view = lambda: [{"id": a["id"], "name": a["name"], "phone": a["phone"], "status": a["status"],
+                     "today": _st_joins[(a["id"], today())]} for a in AH.accs(UB.HELPER)]
+    if act == "code":
+        if len(AH.accs(UB.HELPER, alive=True)) >= UB.MAX_HELPER:
+            return jres({"ok": False, "error": f"Ko'pi bilan {UB.MAX_HELPER} ta yordamchi akkaunt"})
+        phone = "+" + "".join(ch for ch in str(body.get("phone", "")) if ch.isdigit())
+        if len(phone) < 11:
+            return jres({"ok": False, "error": "Raqam to'liq emas"})
+        try:
+            await AH.send_code(UB.HELPER, phone)
+        except Exception as e:
+            return jres({"ok": False, "error": "Kod yuborib bo'lmadi: " + type(e).__name__})
+        return jres({"ok": True})
+    if act == "login":
+        code_ = "".join(ch for ch in str(body.get("code", "")) if ch.isdigit())
+        try:
+            res = await AH.sign_in(UB.HELPER, code_, str(body.get("password") or ""))
+        except Exception as e:
+            res = {"ok": False, "error": "Kirib bo'lmadi: " + type(e).__name__}
+        res["list"] = view()
+        return jres(res)
+    if act == "del":
+        await AH.logout(UB.HELPER, int(body.get("acc") or 0))
+    return jres({"ok": True, "list": view(), "max": UB.MAX_HELPER})
 
 
 @owner_only
@@ -4642,7 +5032,7 @@ def make_app():
                      ("owner/save", api_owner_save), ("ask", api_ask),
                      ("owner/leave", api_owner_leave), ("owner/backup", api_owner_backup),
                      ("sup", api_sup), ("owner/sup", api_owner_sup), ("cat", api_cat),
-                     ("owner/cat", api_owner_cat), ("owner/news", api_owner_news), ("rules", api_rules)):
+                     ("owner/cat", api_owner_cat), ("owner/news", api_owner_news), ("owner/hlp", api_owner_hlp), ("rules", api_rules)):
         app.router.add_post(f"/api/{path}", fn)
     if AH:
         AH.routes(app, need_auth, jres)
@@ -4668,6 +5058,7 @@ async def main():
     try:
         import userbot
         AH = userbot.AutoSender(db, SECRET_KEY, lambda: BOT_USERNAME, is_pro, bot, TZ, DATA_DIR, report_error)
+        AH.owner_id = OWNER_ID
         if not AH.enabled:
             log.warning("📤 Avto xabar o'chiq: %s", AH.why)
     except Exception as e:

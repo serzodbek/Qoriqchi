@@ -33,8 +33,10 @@ except Exception:                      # kutubxona o'rnatilmagan bo'lsa bot bari
     HAVE_TELETHON = False
 try:
     from telethon import types as T
+    from telethon import functions as F
 except Exception:
-    T = None
+    T = F = None
+import re
 try:
     from cryptography.fernet import Fernet
 except Exception:
@@ -45,7 +47,40 @@ LIMITS = (50, 100, 200)
 SLOTS = 5                             # bitta akkaunt/umumiy uchun 5 tagacha xabar — navbat bilan ketadi
 NO_LIMIT = 10 ** 6                    # kunlik limit olib tashlandi (faqat yangi akkaunt uchun 3 kunlik ehtiyot qoladi)
 MAX_FREE, MAX_PRO = 1, 100          # PRO — hohlagancha akkaunt
+HELPER, MAX_HELPER = -1, 10            # 🤖 bot egasining yordamchi (texnik) akkauntlari — Avto xabardan butunlay alohida
 WARMUP_DAYS, WARMUP_LIMIT = 3, 30      # yangi ulangan akkaunt birinchi kunlarda ehtiyotkor ishlaydi
+# 📢 Majburiy obuna: guruh boti «yozish uchun kanalga obuna bo'ling» desa — akkaunt obuna bo'lib, xabarni qayta yuboradi
+SUB_WORDS = ("obuna", "a'zo bo", "a’zo bo", "azo bo", "obuna bo", "kanalga", "подпиш", "подписа", "вступи", "канал",
+             "subscri", "join")
+CHECK_WORDS = ("tekshir", "obuna bo'ldim", "obuna boldim", "a'zo bo'ldim", "✅", "провер", "подписал", "check", "done",
+               "i joined", "joined", "tasdiq")
+SUB_DAY_MAX = 25                       # bitta akkaunt kuniga ko'pi bilan shuncha kanalga qo'shiladi (xavfsizlik)
+LINK_RE = re.compile(r"(?:https?://)?(?:t\.me|telegram\.me)/(\+[\w-]+|joinchat/[\w-]+|[A-Za-z]\w{3,31})(?:\S*)", re.I)
+AT_RE = re.compile(r"(?<![\w/])@([A-Za-z]\w{3,31})")
+
+
+def sub_targets(text, urls):
+    """Matn va tugmalardagi kanal havolalari → [("inv", hash) | ("pub", username)]. Botlar va start-havolalar tashlanadi."""
+    out, seen = [], set()
+    def add(kind, v):
+        k = (kind, v.lower())
+        if k not in seen:
+            seen.add(k); out.append((kind, v))
+    for u in urls:
+        m = LINK_RE.search(u or "")
+        if not m or "start=" in (u or "") or "startgroup" in (u or ""):
+            continue
+        v = m.group(1)
+        if v.startswith("+"):
+            add("inv", v[1:])
+        elif v.lower().startswith("joinchat/"):
+            add("inv", v.split("/", 1)[1])
+        elif not v.lower().endswith("bot") and v.lower() not in ("share", "addstickers", "proxy", "c", "s"):
+            add("pub", v)
+    for m in AT_RE.finditer(text or ""):
+        if not m.group(1).lower().endswith("bot"):
+            add("pub", m.group(1))
+    return out[:5]
 
 
 def _err(name):
@@ -145,6 +180,9 @@ class AutoSender:
             except Exception:
                 pass
         self.prog = {}         # (uid, aid) -> hozirgi yuborish jarayoni (jonli panel uchun)
+        self.owner_id = 0      # bot egasi (yordamchi akkaunt xabarlari unga boradi)
+        self.joins = {}        # (aid, kun) -> bugun obuna bo'lingan kanallar soni
+        self.subtry = {}       # (aid, gid) -> shu vaqtgacha bu guruhda obunani qayta tekshirmaymiz
         # eski versiyadan ko'chirish (bitta akkaunt ah jadvalida edi)
         try:
             for r in db.execute("SELECT * FROM ah WHERE session IS NOT NULL").fetchall():
@@ -277,15 +315,17 @@ class AutoSender:
         return (datetime.now(self.tz) - timedelta(days=off)).strftime("%Y-%m-%d")
 
     def cfg(self, r):
-        c = {"every": 30, "limit": 100, "groups": [], "mode": "same", "hours": {"on": False, "from": 8, "to": 23}}
+        c = {"every": 30, "limit": 100, "groups": [], "mode": "same", "hours": {"on": False, "from": 8, "to": 23}, "autosub": True}
         c.update(json.loads(r["cfg"] or "{}"))
         return c
 
     def max_acc(self, uid):
+        if uid == HELPER:
+            return MAX_HELPER
         return MAX_PRO if self.is_pro(uid) else MAX_FREE
 
     def counts(self):
-        return {"acc": self.q1("SELECT COUNT(DISTINCT user_id) n FROM ah_acc WHERE status!='dead'")["n"],
+        return {"acc": self.q1("SELECT COUNT(DISTINCT user_id) n FROM ah_acc WHERE status!='dead' AND user_id>0")["n"],
                 "run": self.q1("SELECT COUNT(*) n FROM ah WHERE run=1")["n"]}
 
     def sig(self):
@@ -348,9 +388,9 @@ class AutoSender:
         for a in accs:                                       # eski ilova uchun: birinchi mavjud xabar
             a["msg"] = next((m for m in a["msgs"] if m.get("has")), {"has": False})
         gm = [self.msg_view(self.raw_msg(uid, s_)) for s_ in range(SLOTS)]
-        prog = [{"acc": v["acc"], "done": v["done"], "total": v["total"], "g": v.get("g")} for k, v in self.prog.items() if k[0] == uid]
+        prog = [{"aid": k[1], "acc": v["acc"], "done": v["done"], "total": v["total"], "g": v.get("g")} for k, v in self.prog.items() if k[0] == uid]
         return {"enabled": self.enabled, "why": self.why, "accs": accs, "max_acc": self.max_acc(uid), "mode": self.mode(uid),
-                "msgs": gm, "hours": c["hours"], "prog": prog,
+                "msgs": gm, "hours": c["hours"], "prog": prog, "autosub": bool(c.get("autosub", True)),
                 "next": ((r["last"] or 0) + jitter(r["last"], c["every"])) * 1000 if r["last"] else 0,
                 "run": bool(r["run"]), "today": sum(a["today"] for a in accs), "every": c["every"],
                 "limit": c["limit"], "sel": c["groups"], "groups": list(groups.values()),
@@ -378,6 +418,9 @@ class AutoSender:
                 await c.disconnect()
             except Exception:
                 pass
+        if acc["user_id"] == HELPER:
+            return await self.tell(self.owner_id, f"🤖 Yordamchi akkaunt <b>{acc['name']}</b> uzildi ({why}). "
+                                                  "Ega paneli → Yordamchi akkauntlar bo'limida qayta qo'shing.")
         await self.tell(acc["user_id"], f"📤 Avto xabar: <b>{acc['name']}</b> akkaunti uzildi ({why}). "
                                         "Ilovada qaytadan ulang.")
 
@@ -509,12 +552,11 @@ class AutoSender:
             try:
                 if f:
                     cap = (txt + sig)[:1024]
-                    await cl.send_file(gid, f, caption=cap, formatting_entities=ent if txt else None,
+                    return await cl.send_file(gid, f, caption=cap, formatting_entities=ent if txt else None,
                                        link_preview=False, parse_mode=None if ent else "md")
                 else:
-                    await cl.send_message(gid, (txt + sig)[:4096], formatting_entities=ent, link_preview=False,
-                                          parse_mode=None if ent else "md")
-                return
+                    return await cl.send_message(gid, (txt + sig)[:4096], formatting_entities=ent, link_preview=False,
+                                                 parse_mode=None if ent else "md")
             except _errs("DocumentInvalidError", "EntityBoundsInvalidError", "MessageEmptyError"):
                 if strip:
                     raise
@@ -525,8 +567,7 @@ class AutoSender:
             res = await cl.inline_query(self.bot_username(), f"ah{uid}_{pid}" if pid else f"ah{uid}", entity=gid)
             if not res:
                 return False
-            await res[0].click(gid)
-            return True
+            return await res[0].click(gid) or True
         except _errs("BotInlineDisabledError") as e:
             self.no_inline[0] = time.time()
             if self.once(("inline_off", uid)):
@@ -538,6 +579,233 @@ class AutoSender:
         except Exception as e:
             log.info("inline %s → %s: %s", uid, gid, e)
             return False
+
+    async def join(self, cl, acc, kind, v):
+        """Kanal/guruhga qo'shilish. True — qo'shildi yoki allaqachon a'zo; None — bu safar bo'lmadi; 'stop' — to'xtash."""
+        dk = (acc["id"], self.day())
+        if self.joins.get(dk, 0) >= SUB_DAY_MAX:
+            return "stop"
+        try:
+            if kind == "inv":
+                await cl(F.messages.ImportChatInviteRequest(v))
+            else:
+                await cl(F.channels.JoinChannelRequest(v))
+            self.joins[dk] = self.joins.get(dk, 0) + 1
+            await asyncio.sleep(random.uniform(2, 5))
+            return True
+        except _errs("UserAlreadyParticipantError"):
+            return True
+        except _errs("InviteRequestSentError"):              # kanalga qo'shilish so'rovi yuborildi — admin tasdiqlashi kerak
+            return None
+        except _errs("ChannelsTooMuchError"):
+            return "too_much"
+        except _errs("FloodWaitError"):
+            return "stop"
+        except Exception as e:
+            log.info("obuna %s %s: %s", kind, v, e)
+            return None
+
+    async def sub_check(self, cl, uid, acc, gid, my, resend):
+        """Yuborilgandan keyin guruh botining «obuna bo'ling» javobini qidiradi. Topsa: obuna bo'ladi, «tekshirish»ni bosadi
+        va xabar o'chirilgan bo'lsa bir marta qayta yuboradi. Qo'shilgan kanallar sonini (yoki None) qaytaradi."""
+        if not my or not getattr(my, "id", None) or self.subtry.get((acc["id"], gid), 0) > time.time():
+            return None
+        await asyncio.sleep(random.uniform(5, 8))                # guruh boti javob berib ulgursin
+        try:
+            msgs = await cl.get_messages(gid, limit=10, min_id=my.id)
+        except Exception:
+            return None
+        me_id, hit = acc["tg_id"], None
+        for m in msgs or []:
+            if m.out or m.id <= my.id:
+                continue
+            snd = await m.get_sender()
+            if not getattr(snd, "bot", False):
+                continue
+            txt = (m.raw_text or "")
+            low = txt.lower()
+            to_me = m.reply_to_msg_id == my.id or any(
+                getattr(e, "user_id", None) == me_id for e in (m.entities or []))
+            if not any(w in low for w in SUB_WORDS) and not to_me:
+                continue
+            urls, cbs = [], []
+            for row in (m.buttons or []):
+                for b in row:
+                    u = getattr(b, "url", None)
+                    (urls.append(u) if u else cbs.append(b))
+            for e in (m.entities or []):
+                if isinstance(e, T.MessageEntityTextUrl):
+                    urls.append(e.url)
+                elif isinstance(e, T.MessageEntityUrl):
+                    urls.append(txt[e.offset:e.offset + e.length])
+            tg = sub_targets(txt, urls)
+            if tg and any(w in low for w in SUB_WORDS):
+                hit = (m, tg, cbs)
+                break
+        if not hit:
+            return None
+        m, tg, cbs = hit
+        self.subtry[(acc["id"], gid)] = time.time() + 6 * 3600      # bir guruhda 6 soatda bir martadan ko'p urinmaydi
+        joined = 0
+        for kind, v in tg:
+            r = await self.join(cl, acc, kind, v)
+            if r is True:
+                joined += 1
+            elif r == "too_much":
+                if self.once(("too_much", acc["id"])):
+                    await self.tell(uid, f"📢 <b>{acc['name']}</b> juda ko'p kanal/guruhga a'zo — Telegram yangi kanalga "
+                                         "qo'shilishga ruxsat bermayapti. Keraksiz kanallardan chiqib qo'ying.")
+                break
+            elif r == "stop":
+                break
+        if not joined:
+            return 0
+        for b in cbs:                                              # ✅ «Tekshirish / Obuna bo'ldim» tugmasi
+            if any(w in (b.text or "").lower() for w in CHECK_WORDS):
+                try:
+                    await m.click(data=b.data)
+                except Exception:
+                    pass
+                break
+        await asyncio.sleep(random.uniform(3, 5))
+        try:
+            still = await cl.get_messages(gid, ids=my.id)
+        except Exception:
+            still = my
+        if not still:                                              # bot xabarni o'chirgan — endi qayta yuboramiz
+            try:
+                await resend()
+            except Exception as e:
+                log.info("qayta yuborish %s: %s", gid, e)
+        return joined
+
+    async def old_requests(self, uid, gid, approve=False):
+        """📥 Bot qo'shilishidan oldingi zayavkalar. Bot ularni ko'rmaydi — kanal admini bo'lgan ulangan akkaunt orqali
+        sonini bilamiz va kerak bo'lsa hammasini birdaniga qabul qilamiz."""
+        if not HAVE_TELETHON or F is None:
+            return {"ok": False, "error": "Bu imkoniyat hozir o'chiq"}
+        accs = [a for a in self.accs(uid, alive=True) if a["status"] != "dead"]
+        if not accs:
+            return {"ok": False, "noacc": True,
+                    "error": "Avval «Avto xabar» bo'limida kanal egasi (admin) akkauntini ulang"}
+        for a in accs:
+            cl = await self.client(a)
+            if not cl:
+                continue
+            try:
+                try:
+                    peer = await cl.get_input_entity(gid)
+                except Exception:
+                    await cl.get_dialogs(limit=300)
+                    peer = await cl.get_input_entity(gid)
+                r = await cl(F.messages.GetChatInviteImportersRequest(peer=peer, offset_date=None,
+                                                                       offset_user=T.InputUserEmpty(), limit=1,
+                                                                       requested=True))
+            except Exception as e:
+                log.info("eski zayavka %s/%s: %s", a["id"], gid, e)
+                continue
+            n = getattr(r, "count", 0) or 0
+            if approve and n:
+                try:
+                    await cl(F.messages.HideAllChatJoinRequestsRequest(peer=peer, approved=True))
+                except _errs("FloodWaitError") as e:
+                    return {"ok": False, "error": f"Telegram {getattr(e, 'seconds', 60) // 60 + 1} daqiqa kutishni so'radi"}
+                except Exception as e:
+                    return {"ok": False, "error": f"Qabul qilib bo'lmadi: {type(e).__name__}"}
+            return {"ok": True, "n": n, "acc": a["name"], "done": bool(approve and n)}
+        return {"ok": False, "error": "Ulangan akkauntlarning hech biri bu yerda admin emas (yoki «Foydalanuvchilarni "
+                                      "taklif qilish» huquqi yo'q)"}
+
+    async def premium_scan(self, acc, gid, prog, uname=None, invite=None, promote=None, demote=None, full_hint=None):
+        """💎 Bot egasining texnik akkaunti guruhga vaqtincha kirib, a'zolarni ko'rib chiqadi va Premium egalarini
+        aniq sanaydi, so'ng o'zi kirgan bo'lsa — chiqib ketadi. 10 000 dan katta guruhda ism bo'yicha qo'shimcha qidiradi.
+        Kanalda Telegram faqat ~200 obunachini ko'rsatadi — natija taxminiy (part=True)."""
+        if not HAVE_TELETHON or F is None:
+            return {"ok": False, "error": "Bu imkoniyat hozir o'chiq"}
+        cl = await self.client(acc)
+        if not cl:
+            return {"ok": False, "retry": True, "error": "Tekshiruv akkaunti ishlamayapti"}
+        joined = False
+        promoted = None
+        try:
+            try:
+                ent = await cl.get_entity(gid)
+            except Exception:
+                ent = None
+            if ent is None or getattr(ent, "left", False):
+                try:
+                    if uname:
+                        await cl(F.channels.JoinChannelRequest(uname))
+                    elif invite:
+                        h = invite.rsplit("/", 1)[-1].lstrip("+")
+                        await cl(F.messages.ImportChatInviteRequest(h))
+                    else:
+                        return {"ok": False, "error": "Guruhga kirib bo'lmadi: botga «Foydalanuvchilarni taklif qilish» huquqini bering"}
+                    joined = True
+                except _errs("UserAlreadyParticipantError"):
+                    pass
+                except _errs("InviteRequestSentError"):
+                    return {"ok": False, "error": "Guruhga kirish so'rov orqali — tekshiruv akkauntini qabul qiling yoki so'rovni o'chiring"}
+                except _errs("ChannelsTooMuchError"):
+                    return {"ok": False, "retry": True, "error": "Tekshiruv akkaunti juda ko'p guruhda — keyinroq urinib ko'ring"}
+                except _errs("FloodWaitError", "UserBannedInChannelError") as e:
+                    return {"ok": False, "retry": True, "error": "Tekshiruv akkaunti hozir kira olmadi — keyinroq urinib ko'ring"}
+                await asyncio.sleep(2)
+                ent = await cl.get_entity(gid if not uname else uname)
+            chan = bool(getattr(ent, "broadcast", False))
+            if promote:                                         # 👮 bot tekshiruv akkauntini vaqtincha admin qiladi
+                me = await cl.get_me()
+                perr = await promote(me.id)
+                if perr:
+                    return {"ok": False, "error": perr}
+                promoted = me.id
+                await asyncio.sleep(2)
+                ent = await cl.get_entity(gid if not uname else uname)
+            seen = {}
+
+            async def take(**kw):
+                async for u in cl.iter_participants(ent, **kw):
+                    if getattr(u, "bot", False) or getattr(u, "deleted", False) or u.id in seen:
+                        continue
+                    seen[u.id] = u
+                    prog.update(n=len(seen), p=sum(1 for x in seen.values() if getattr(x, "premium", False)))
+            prog.update(acc="tekshiruv", n=0, p=0)
+            await take()
+            full = full_hint or getattr(ent, "participants_count", None)
+            if (chan and full and len(seen) < full) or (not chan and len(seen) >= 9500):   # 🔤 cheklovdan o'tish — harf/raqam bo'yicha qidiruv
+                for q_ in list("abcdefghijklmnopqrstuvwxyz0123456789") + list("абвгдежзийклмнопрстуфхцчшщэюяўқғҳ"):
+                    try:
+                        await take(search=q_)
+                    except _errs("FloodWaitError") as e:
+                        await asyncio.sleep(min(getattr(e, "seconds", 30), 120) + 2)
+                    except Exception:
+                        pass
+                    await asyncio.sleep(0.4)
+            found = [{"id": u.id, "n": " ".join(x for x in (u.first_name, u.last_name) if x) or "?", "u": u.username}
+                     for u in seen.values() if getattr(u, "premium", False)]
+            if not seen:
+                return {"ok": False, "error": "A'zolar ro'yxati yashirilgan — guruh sozlamalarida «A'zolarni yashirish» o'chiq bo'lishi kerak"}
+            part = bool(full and len(seen) < full * 0.97) if chan else False
+            return {"ok": True, "total": len(seen), "prem": len(found), "list": found, "acc": acc["name"], "part": part,
+                    "full": full}
+        except _errs("ChatAdminRequiredError", "ChannelPrivateError"):
+            return {"ok": False, "error": "A'zolar ro'yxati yopiq (kanal yoki a'zolari yashirilgan guruh)"}
+        except _errs("FloodWaitError") as e:
+            return {"ok": False, "retry": True,
+                    "error": f"Telegram {getattr(e, 'seconds', 60) // 60 + 1} daqiqa kutishni so'radi — keyinroq urinib ko'ring"}
+        except _errs("AuthKeyUnregisteredError", "UserDeactivatedError", "UserDeactivatedBanError", "SessionRevokedError"):
+            await self.kill(acc, "akkaunt bloklangan yoki undan chiqib ketilgan")
+            return {"ok": False, "retry": True, "error": "Tekshiruv akkaunti ishlamayapti"}
+        except Exception as e:
+            log.info("premium hisob %s: %s", gid, e)
+            return {"ok": False, "error": f"Hisoblab bo'lmadi: {type(e).__name__}"}
+        finally:
+            if joined or promoted:                              # 🚪 tekshiruv tugadi — yordamchi akkaunt chiqib ketadi
+                try:
+                    await asyncio.sleep(1)
+                    await cl.delete_dialog(gid)
+                except Exception as e:
+                    log.info("chiqish %s: %s", gid, e)
 
     def once(self, key, sec=86400):
         if time.time() - self._once.get(key, 0) < sec:
@@ -596,14 +864,17 @@ class AutoSender:
             if self.slow.get((acc["id"], gid), 0) > time.time():
                 continue
             try:
-                via = False
+                via, out = False, None
                 for attempt in range(3):                         # ⏳ Telegram «kuting» desa — kutib, shu guruhga qayta urinadi
                     try:
                         if btns and time.time() - self.no_inline.get(0, 0) > 3600:   # 🔘 tugmali — inline orqali
-                            via = await self.send_inline(cl, uid, gid, msg_aid)
+                            via = out = await self.send_inline(cl, uid, gid, msg_aid)
                         if not via:
-                            await self.send_plain(cl, gid, txt, sig, ents, f)
+                            out = await self.send_plain(cl, gid, txt, sig, ents, f)
                         break
+                    except _errs("ChatGuestSendForbiddenError"):            # muhokama guruhi: avval guruhga qo'shilish kerak
+                        if attempt or not cfg_.get("autosub", True) or await self.join(cl, acc, "pub", gid) is not True:
+                            raise
                     except _errs("FloodWaitError") as e:
                         sec = getattr(e, "seconds", 60)
                         if sec > 900 or attempt == 2:
@@ -614,6 +885,14 @@ class AutoSender:
                 sent += 1
                 self.prog[pk]["done"] = sent
                 self.log_send(uid, acc["id"], gid, g["n"], True)
+                if cfg_.get("autosub", True) and out is not True:       # 📢 majburiy obuna so'ralganmi?
+                    async def resend(gid=gid, via=via):
+                        if not (via and await self.send_inline(cl, uid, gid, msg_aid)):
+                            await self.send_plain(cl, gid, txt, sig, ents, f)
+                    j = await self.sub_check(cl, uid, acc, gid, out, resend)
+                    if j:
+                        self.ex("UPDATE ah_log SET err=? WHERE rowid=(SELECT max(rowid) FROM ah_log WHERE user_id=? AND gid=?)",
+                                f"📢 {j} ta kanalga obuna bo'lindi", uid, gid)
                 if g.get("slow"):
                     self.slow[(acc["id"], gid)] = time.time() + g["slow"]
             except _errs("SlowModeWaitError") as e:                  # 🐢 slow mode — navbatini kutamiz
@@ -633,7 +912,7 @@ class AutoSender:
                          "SessionRevokedError", "AuthKeyDuplicatedError") as e:
                 await self.kill(acc, "akkaunt bloklangan yoki undan chiqib ketilgan")
                 return sent, "dead"
-            except _errs("ChatWriteForbiddenError", "UserBannedInChannelError", "ChannelPrivateError",
+            except _errs("ChatWriteForbiddenError", "ChatGuestSendForbiddenError", "UserBannedInChannelError", "ChannelPrivateError",
                          "ChatAdminRequiredError", "ChatRestrictedError", "ChatSendMediaForbiddenError") as e:
                 g["ro"] = True
                 self.log_send(uid, acc["id"], gid, g["n"], False, "yozish yopiq")
@@ -839,6 +1118,8 @@ class AutoSender:
             if isinstance(body.get("hours"), dict):
                 h = body["hours"]
                 c["hours"] = {"on": bool(h.get("on")), "from": int(h.get("from", 8)) % 24, "to": int(h.get("to", 23)) % 24}
+            if "autosub" in body:
+                c["autosub"] = bool(body["autosub"])
             if "clear" in body:                                # 🗑 xabarni o'chirish (pid)
                 pid = int(body["clear"])
                 if pid // 10 == 0 or self.acc_row(uid, pid // 10):

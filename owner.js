@@ -4,7 +4,7 @@
   const Q = window.QR, { $, esc, N } = Q;
   const DEMO_STATE = {
     stats: { users: 1842, users_today: 37, blocked: 64, groups: 126, channels: 18, members: 284310, pro: 23, refs: 412,
-             spam_today: 958, ah: { acc: 41, run: 17 }, st_acc: 2, sup_unread: 1, cat_wait: 1, health: { up: 302400, err: 3, db: 4823449, opens: 214, bk: String(Math.floor(Date.now() / 1000) - 7200) }, news: null },
+             spam_today: 958, ah: { acc: 41, run: 17 }, st_acc: 2, hlp: 3, sup_unread: 1, cat_wait: 1, health: { up: 302400, err: 3, db: 4823449, opens: 214, bk: String(Math.floor(Date.now() / 1000) - 7200) }, news: null },
     settings: { bot_name: "Yordamchi", guides_text: "🎬 <b>Video qo'llanmalar</b>\n\nKerakli bo'limni tanlang — qo'llanma kanalimizda ochiladi 👇",
       guides: [{ t: "🛡 Himoyani sozlash", u: "https://t.me/Yordamchi_qollanma/2" }, { t: "📢 Majburiy obuna ulash", u: "https://t.me/Yordamchi_qollanma/3" },
                { t: "📥 Zayavkalarni qabul qilish", u: "https://t.me/Yordamchi_qollanma/4" }], features: ["⚡ Guruhingizni to'liq boshqarish", "🛡 Spam va reklamadan himoya",
@@ -36,11 +36,13 @@
       <section class="page" id="ownMsg"><h1 class="h1">Xabar yuborish</h1><p class="lead">Botda tayyorlanadi — rasm, premium emoji, tugmalar bilan</p><div id="owM"></div></section>
       <section class="page" id="ownGr"><h1 class="h1">Guruhlar</h1><p class="lead">Bot qo'shilgan guruh va kanallar</p><div id="owG"></div></section>
       <section class="page" id="ownSet"><h1 class="h1">Sozlamalar</h1><p class="lead">/start, bot xabarlari va qo'llanmalar</p><div id="owS"></div></section>
+      <section class="page sub" id="ownHlp"><div class="ph"><button class="back" id="ohBack">‹</button><div><h1>🤖 Yordamchi akkauntlar</h1><p>Tekshiruv va /stats uchun — Avto xabardan alohida</p></div></div><div id="ohB"></div></section>
       <section class="page sub" id="ownCat"><div class="ph"><button class="back" id="ocBack">‹</button><div><h1>🗂 Katalog</h1><p>Tasdiqlash va ✔ belgi berish</p></div></div>
         <div class="catf" id="ocF"></div><div class="card" style="padding:2px 14px" id="ocL"></div></section>
       <section class="page sub" id="ownSup"><div class="ph"><button class="back" id="osBack">‹</button><div><h1 id="osH">🎧 Support</h1><p id="osP">Foydalanuvchilar savollari</p></div></div>
         <div id="osL"></div><div class="qrow" id="osQ"></div><div class="supc" id="osC"><label class="att" aria-label="Rasm">📎<input type="file" accept="image/*" id="osF" hidden></label><textarea id="osT" rows="1" maxlength="2000" placeholder="Javob yozing…"></textarea><button id="osS" aria-label="Yuborish">➤</button></div></section>`);
     $("ocBack").onclick = () => Q.go("own");
+    $("ohBack").onclick = () => Q.go("own");
     $("osBack").onclick = () => { if (curU) { curU = null; drawSup(); } else Q.go("own"); };
     Q.supBind($("osT"), $("osS"), supSend, $("osF"));
     document.querySelector("nav").insertAdjacentHTML("beforeend", `<div class="n" id="navO">
@@ -68,15 +70,55 @@
       <button class="bcard" data-to="ownCat"><div class="ic i3">🗂</div><div class="x"><b>Katalog</b><small>${s.cat_wait ? `${N(s.cat_wait)} ta guruh tasdiq kutmoqda` : "Tasdiqlash va ✔ belgi berish"}</small></div>${s.cat_wait ? `<span class="n" style="color:var(--bad)">${N(s.cat_wait)}</span>` : `<span class="chev">›</span>`}</button>
       <button class="bcard" data-to="ownSup"><div class="ic i6">🎧</div><div class="x"><b>Support</b><small>${s.sup_unread ? `${N(s.sup_unread)} ta yangi xabar` : "Foydalanuvchilar savollari"}</small></div>${s.sup_unread ? `<span class="n" style="color:var(--bad)">${N(s.sup_unread)}</span>` : `<span class="chev">›</span>`}</button>
       <button class="bcard" data-to="ownSet"><div class="ic i5">✏️</div><div class="x"><b>Bot matnlari</b><small>/start, kutib olish, zayavka xabarlari</small></div><span class="chev">›</span></button>
-      <button class="bcard" id="oSt"><div class="ic i4">📊</div><div class="x"><b>/stats akkauntlari</b><small>${s.st_acc ? `${s.st_acc} ta texnik akkaunt ishlayapti` : "Ulanmagan — Avto xabar → Akkaunt bo'limida ulang"}</small></div><span class="n" style="color:${s.st_acc ? "var(--ok)" : "var(--bad)"}">${s.st_acc || 0}/3</span></button>
+      <button class="bcard" data-to="ownHlp"><div class="ic i4">🤖</div><div class="x"><b>Yordamchi akkauntlar</b><small>${s.hlp ? `${s.hlp} ta ishlayapti · premium tekshiruvi va /stats` : "Qo'shilmagan — premium tekshiruvi ishlamaydi"}</small></div><span class="n" style="color:${s.hlp ? "var(--ok)" : "var(--bad)"}">${s.hlp || 0}/10</span></button>
       <button class="bcard" id="oBak"><div class="ic i3">📦</div><div class="x"><b>Zaxira nusxa</b><small>Bazani fayl qilib botga yuborish</small></div><span class="chev">›</span></button>
       <div class="sec">Eng katta guruhlar <a data-to="ownGr">hammasi</a></div>
       <div class="card" style="padding:6px 16px">${act.slice().sort((a, b) => b.mem - a.mem).slice(0, 5).map(rowG).join("") || `<p class="hint" style="padding:12px 0">Hali guruh yo'q</p>`}</div>`;
     $("owB").querySelectorAll("[data-to]").forEach(b => b.onclick = () => Q.go(b.dataset.to));
     if ($("owNews")) $("owNews").onclick = newsEdit;
-    $("oSt").onclick = () => Q.go("ahAcc");
     $("oBak").onclick = async () => { if (Q.DEMO) return Q.ok("📦 Zaxira nusxa botga yuborildi"); const r = await Q.API("owner/backup", {}); r.ok ? Q.ok("📦 Zaxira nusxa botga yuborildi") : Q.toast("❌ " + (r.error || "Xato")); };
     bindG("owB");
+  }
+
+  /* ── 🤖 Yordamchi akkauntlar ── */
+  let HL = null;
+  const HL_DEMO = [{ id: 1, name: "Tekshiruv 1", phone: "+99890 *** ** 11", status: "ok", today: 4 }, { id: 2, name: "Tekshiruv 2", phone: "+99891 *** ** 22", status: "ok", today: 2 },
+                   { id: 3, name: "Tekshiruv 3", phone: "+99893 *** ** 33", status: "dead", today: 0 }];
+  async function drawHlp() {
+    if (!HL) { $("ohB").innerHTML = `<p class="hint" style="text-align:center;padding:20px">⏳</p>`;
+      if (Q.DEMO) HL = JSON.parse(JSON.stringify(HL_DEMO)); else { const r = await Q.API("owner/hlp", { act: "list" }); if (!r.ok) { $("ohB").innerHTML = `<p class="jerr">⚠️ ${esc(r.error || "Xato")}</p>`; return; } HL = r.list; } }
+    const ok_ = HL.filter(a => a.status === "ok").length, alive = HL.filter(a => a.status !== "dead").length;
+    $("ohB").innerHTML = `<div class="jh hlh"><div class="jt"><span>🤖 Yordamchilar</span><em class="plv">${alive}/10</em></div>
+        <div class="jn"><b>${ok_ ? ok_ + " ta ishlayapti" : "Hali yo'q"}</b><span>${ok_ ? "navbat bilan ishlatiladi — har biri kuniga 40 tagacha guruhga kiradi" : "premium tekshiruvi ishlashi uchun kamida 1 ta qo'shing"}</span></div></div>
+      <div class="sec">Akkauntlar</div>
+      ${HL.map(a => { const [cl, t] = a.status === "dead" ? ["no", "❌ Uzilgan — o'chirib, qayta qo'shing"] : a.status === "limited" ? ["wr", "⏸ Telegram cheklovi"] : ["ok", `✅ Ishlayapti · bugun ${a.today || 0} ta kirdi`];
+        return `<div class="card axa"><div class="av" style="${Q.col(a.name)}">${esc((a.name || "?")[0])}</div><div class="x"><b>${esc(a.name)}</b><small>${esc(a.phone)}</small><span class="${cl}">${t}</span></div>
+          <div class="axa2"><button class="axo" data-hd="${a.id}">O'chirish</button></div></div>`; }).join("") || `<div class="axe"><div class="lg">🤖</div><b>Yordamchi akkaunt yo'q</b><p>Bu akkauntlar guruhlarga vaqtincha kirib premium a'zolarni sanaydi va /stats hisobotini tayyorlaydi.</p></div>`}
+      ${alive < 10 ? `<button class="axadd" id="ohAdd">＋ Yordamchi akkaunt qo'shish · ${alive}/10</button>` : ""}
+      <div class="axi"><b>💡 Bilish kerak</b><span>Yordamchi akkauntlar Avto xabarda ko'rinmaydi va reklama yubormaydi. Tekshiruvda guruhga kiradi, bot uni admin qiladi, ish tugagach o'zi chiqib ketadi. Bitta akkaunt xato bersa — keyingisi ishlatiladi. Alohida (asosiy bo'lmagan) raqamlardan foydalaning.</span></div>`;
+    $("ohB").querySelectorAll("[data-hd]").forEach(b => b.onclick = async () => { const a = HL.find(x => x.id === +b.dataset.hd);
+      if (!await Q.ask("🗑", "Yordamchini o'chirasizmi?", `<b style="color:var(--ink)">${esc(a.name)}</b> botdan uziladi.`, "O'chirish")) return;
+      if (Q.DEMO) HL = HL.filter(x => x.id !== a.id); else { const r = await Q.API("owner/hlp", { act: "del", acc: a.id }); if (!r.ok) return Q.toast("❌ " + (r.error || "Xato")); HL = r.list; }
+      Q.ok("🗑 O'chirildi"); drawHlp(); });
+    if ($("ohAdd")) $("ohAdd").onclick = hlpAdd;
+  }
+  function hlpAdd() {
+    let step = "phone", phone = "", needPw = false;
+    const body = () => step === "phone"
+      ? `<h2 style="margin:0 0 6px">🤖 Yordamchi qo'shish</h2><p class="hint" style="margin:0 0 14px">Telefon raqamini kiriting — Telegram kod yuboradi.</p>
+         <input class="fld" id="hP" type="tel" inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(phone)}"><button class="btn" id="hGo" style="margin-top:12px;width:100%">📩 Kod yuborish</button>`
+      : `<h2 style="margin:0 0 6px">🔐 Kodni kiriting</h2><p class="hint" style="margin:0 0 14px">${esc(phone)} raqamiga Telegram'da kelgan kod.</p>
+         <input class="fld" id="hC" inputmode="numeric" placeholder="12345">${needPw ? `<input class="fld" id="hW" type="password" placeholder="Ikki bosqichli parol" style="margin-top:10px">` : ""}
+         <button class="btn" id="hGo" style="margin-top:12px;width:100%">✅ Kirish</button>`;
+    const bind = () => { $("hGo").onclick = async () => { const b = $("hGo"); b.disabled = true;
+      if (step === "phone") { phone = $("hP").value.trim(); if (Q.DEMO) { step = "code"; Q.sheet(body()); return bind(); }
+        const r = await Q.API("owner/hlp", { act: "code", phone }); if (!r.ok) { b.disabled = false; return Q.toast("❌ " + (r.error || "Xato")); } step = "code"; Q.sheet(body()); return bind(); }
+      if (Q.DEMO) { HL.push({ id: Date.now(), name: "Yangi yordamchi", phone: "+998** *** ** 00", status: "ok", today: 0 }); Q.close(); Q.ok("✅ Qo'shildi"); return drawHlp(); }
+      const r = await Q.API("owner/hlp", { act: "login", code: $("hC").value, password: $("hW")?.value || "" });
+      if (r.need_password && !needPw) { needPw = true; Q.sheet(body()); bind(); return Q.toast("🔐 " + (r.error || "Parolni kiriting")); }
+      if (!r.ok) { b.disabled = false; return Q.toast("❌ " + (r.error || "Xato")); }
+      HL = r.list; S.stats.hlp = HL.filter(a => a.status === "ok").length; Q.close(); Q.ok("✅ Yordamchi qo'shildi"); drawHlp(); }; };
+    Q.sheet(body()); bind();
   }
 
   /* ── Xabar yuborish (botda tayyorlanadi) ── */
@@ -292,7 +334,7 @@
     OSM = OSM.concat(r.msgs); paint(); if (r.warn) Q.toast("⚠️ " + r.warn); return true;
   }
 
-  function draw(p) { if (!S) return; ({ own: drawPanel, ownMsg: drawMsg, ownGr: drawGr, ownSet: drawSet, ownSup: drawSup, ownCat: () => drawCat() })[p]?.(); }
+  function draw(p) { if (!S) return; ({ own: drawPanel, ownMsg: drawMsg, ownGr: drawGr, ownSet: drawSet, ownSup: drawSup, ownCat: () => drawCat(), ownHlp: drawHlp })[p]?.(); }
 
   window.OWNER = {
     draw,
