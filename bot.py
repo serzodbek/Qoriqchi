@@ -1996,13 +1996,13 @@ async def cmd_tarix(msg: Message):
     out = [f"✏️ <b>{e(uname(r.from_user))}</b> — ism tarixi:"]
     for x in rows[-15:]:
         d = datetime.fromtimestamp(x["ts"], TZ).strftime("%d.%m.%Y %H:%M")
-        part = []
+        q_ = [f"🕒 {d}"]
         if x["old_name"] != x["new_name"]:
-            part.append(f"{e(x['old_name'] or '?')} → {e(x['new_name'] or '?')}")
+            q_.append(f"👤 {e(x['old_name'] or '?')} → {e(x['new_name'] or '?')}")
         if (x["old_un"] or "") != (x["new_un"] or ""):
-            part.append(f"@{e(x['old_un'] or '—')} → @{e(x['new_un'] or '—')}")
-        out.append(f"• {d}: " + " · ".join(part))
-    await msg.reply("\n".join(out))
+            q_.append(f"🔹 {'@' + e(x['old_un']) if x['old_un'] else 'yo‘q'} → {'@' + e(x['new_un']) if x['new_un'] else 'yo‘q'}")
+        out.append("<blockquote>" + "\n".join(q_) + "</blockquote>")     # 💬 har bir o'zgarish — iqtibosda
+    await msg.reply("\n\n".join(out))
 
 
 @dp.message(GROUPS, Command("report", prefix=CMD_PREFIX))
