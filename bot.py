@@ -1107,13 +1107,14 @@ async def on_bot_status(ev: ChatMemberUpdated):
         elif st == ChatMemberStatus.ADMINISTRATOR and uid and ev.old_chat_member.status != ChatMemberStatus.ADMINISTRATOR:
             inv = getattr(ev.new_chat_member, "can_invite_users", False)
             t_ = html.escape(ev.chat.title or "")
-            txt = f"✅ <b>«{t_}»</b> kanali ulandi!\n\n📥 Endi kanalga keladigan yangi zayavkalarni bot boshqaradi."
+            txt = (f"✅ <b>«{t_}»</b> kanali ulandi!\n\n🛡 {html.escape(sget('bot_name'))} bot orqali kanalingizni oson boshqaring: "
+                   "zayavkalar, statistika va boshqa sozlamalar — hammasi bir joyda.")
             if not inv:
                 txt += ("\n\n⚠️ Botga <b>«Foydalanuvchilarni taklif qilish»</b> huquqini bering — aks holda u zayavkani "
                         "qabul qila olmaydi.")
             try:
                 await bot.send_message(uid, txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn(
-                    "📥 Zayavkalarni boshqarish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?join={ev.chat.id}"))]]))
+                    "⚙️ Kanalni boshqarish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?join={ev.chat.id}"))]]))
             except Exception:
                 pass
         return
@@ -2990,7 +2991,13 @@ async def clean_dead(chat_id, report_to):
 # ═══════════════════════ Shaxsiy chat: /start, video qo'llanma, referal ═══════════════════════
 def add_link():
     return (f"https://t.me/{BOT_USERNAME}?startgroup=true"
-            "&admin=delete_messages+restrict_members+invite_users+pin_messages")
+            "&admin=delete_messages+restrict_members+invite_users+pin_messages+promote_members+change_info")
+
+
+def add_ch_link():
+    """📢 Botni kanalga admin qilib qo'shish (zayavka, statistika, tekshiruv uchun kerakli huquqlar bilan)."""
+    return (f"https://t.me/{BOT_USERNAME}?startchannel=true"
+            "&admin=post_messages+edit_messages+delete_messages+invite_users+promote_members+change_info")
 
 
 def btn(text, style=None, **kw):
@@ -3004,7 +3011,8 @@ def btn(text, style=None, **kw):
 
 
 def add_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[[btn("➕ Guruhga qo'shish", url=add_link())]])
+    return InlineKeyboardMarkup(inline_keyboard=[[btn("➕ Guruhga qo'shish", url=add_link()),
+                                                  btn("📢 Kanalga qo'shish", url=add_ch_link())]])
 
 
 LANG_BTN = (("uz", "🇺🇿 O'zbekcha"), ("ru", "🇷🇺 Русский"), ("en", "🇬🇧 English"))
@@ -3014,7 +3022,7 @@ def start_kb(uid=None):
     rows = [[btn("🛡 Boshqaruv paneli", "primary", web_app=WebAppInfo(url=WEBAPP_URL))],
             [btn("📊 Kanal statistikasi", callback_data="cstl")],
             [btn("🎬 Video qo'llanma", "success", callback_data="vid:0")],
-            [btn("➕ Guruhga qo'shish", url=add_link())]]
+            [btn("➕ Guruhga qo'shish", url=add_link()), btn("📢 Kanalga qo'shish", url=add_ch_link())]]
     r = q1("SELECT lang_set FROM users WHERE user_id=?", uid) if uid else None
     if uid and not (r and r["lang_set"]):             # 🌐 til hali tanlanmagan — bir bosishda tanlash
         rows.append([btn(("✓ " if k == "uz" else "") + t, callback_data=f"setlang:{k}") for k, t in LANG_BTN])
