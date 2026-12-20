@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS gadm(chat_id INTEGER, user_id INTEGER, PRIMARY KEY(ch
 CREATE TABLE IF NOT EXISTS sup_msg(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, frm TEXT, text TEXT, ts REAL,
                                    seen INTEGER DEFAULT 0, useen INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS sup_msg_uid ON sup_msg(uid, id);
+CREATE TABLE IF NOT EXISTS namehist(chat_id INTEGER, user_id INTEGER, ts REAL, old_name TEXT, new_name TEXT, old_un TEXT, new_un TEXT);
 CREATE TABLE IF NOT EXISTS oldreq(chat_id INTEGER, user_id INTEGER, name TEXT, username TEXT, prem INTEGER, del INTEGER,
     bot INTEGER, date REAL, PRIMARY KEY(chat_id, user_id));
 CREATE TABLE IF NOT EXISTS jrjob(chat_id INTEGER PRIMARY KEY, uid INTEGER, mode TEXT, active INTEGER, done INTEGER, sent INTEGER,
@@ -1953,6 +1954,55 @@ async def mod_button(cb: CallbackQuery):
     await cb.answer("✅ Bajarildi")
 
 
+async def name_changed(chat, u, old_name, old_un):
+    """✏️ A'zo ismini yoki username'ini o'zgartirdi — tarixga yoziladi va guruhga (yoki adminlarga) xabar beriladi."""
+    new_name, new_un = uname(u), u.username
+    ex("INSERT INTO namehist VALUES(?,?,?,?,?,?,?)", chat.id, u.id, time.time(), old_name, new_name, old_un, new_un)
+    nw = cfg(chat.id).get("namew") or {"on": True, "show": "group"}
+    if not nw.get("on", True):
+        return
+    e = html.escape
+    who = "Admin" if await is_admin(chat.id, u.id) else "A'zo"
+    lines = [f"✏️ <b>{who} o‘z ma'lumotlarini o‘zgartirdi!</b>"]
+    if old_name != new_name:
+        lines.append(f"👤 Avvalgi ism: {e(old_name)} 👤 Yangi ism: <a href=\"tg://user?id={u.id}\">{e(new_name)}</a>")
+    if (old_un or "") != (new_un or ""):
+        lines.append(f"🔹 Avvalgi username: {'@' + e(old_un) if old_un else 'yo‘q'} 🔹 Yangi username: {'@' + e(new_un) if new_un else 'yo‘q'}")
+    lines.append("🛡 Barcha o‘zgarishlar bot tomonidan kuzatib boriladi.")
+    txt = "\n".join(lines)
+    log_add(chat.id, "rename", u, note=f"{old_name} → {new_name}")
+    if nw.get("show") == "admins":
+        await notify(chat.id, "rename", txt)
+        return
+    try:
+        m = await bot.send_message(chat.id, txt, disable_web_page_preview=True)
+        bg(later_delete(chat.id, m.message_id, 1800))          # 🕒 30 daqiqadan keyin o'zi o'chadi
+    except Exception:
+        pass
+
+
+@dp.message(GROUPS, Command("tarix", "history", prefix=CMD_PREFIX))
+async def cmd_tarix(msg: Message):
+    """Admin xabarga javob qilib /tarix yozsa — o'sha odamning ism va username tarixi."""
+    r = msg.reply_to_message
+    if not r or not r.from_user or not await is_admin(msg.chat.id, msg.from_user.id):
+        return
+    rows = q("SELECT * FROM namehist WHERE chat_id=? AND user_id=? ORDER BY ts", msg.chat.id, r.from_user.id)
+    e = html.escape
+    if not rows:
+        return await msg.reply(f"✏️ <b>{e(uname(r.from_user))}</b> bot kuzatgan vaqtda ismini o‘zgartirmagan.")
+    out = [f"✏️ <b>{e(uname(r.from_user))}</b> — ism tarixi:"]
+    for x in rows[-15:]:
+        d = datetime.fromtimestamp(x["ts"], TZ).strftime("%d.%m.%Y %H:%M")
+        part = []
+        if x["old_name"] != x["new_name"]:
+            part.append(f"{e(x['old_name'] or '?')} → {e(x['new_name'] or '?')}")
+        if (x["old_un"] or "") != (x["new_un"] or ""):
+            part.append(f"@{e(x['old_un'] or '—')} → @{e(x['new_un'] or '—')}")
+        out.append(f"• {d}: " + " · ".join(part))
+    await msg.reply("\n".join(out))
+
+
 @dp.message(GROUPS, Command("report", prefix=CMD_PREFIX))
 async def cmd_report(msg: Message):
     r = msg.reply_to_message
@@ -2224,6 +2274,7 @@ HELP_TXT = ("📖 <b>{bot} buyruqlari</b>\n\n"
             "├ /del — xabarni o'chirish\n"
             "├ /pin · /unpin — mahkamlash\n"
             "├ /lock 1h · /unlock — guruhni yopish\n"
+            "├ /tarix — ism tarixi (xabarga reply qilib)\n"
             "└ /stat — guruh statistikasi")
 
 
@@ -2531,10 +2582,13 @@ async def guard(msg: Message):
     wk = week_key()
     ex("INSERT INTO activity(chat_id, user_id, week, cnt) VALUES(?,?,?,1) "
        "ON CONFLICT(chat_id, user_id, week) DO UPDATE SET cnt=cnt+1", chat.id, u.id, wk)
+    old_m = q1("SELECT name, username FROM members WHERE chat_id=? AND user_id=?", chat.id, u.id)
     ex("INSERT INTO members(chat_id, user_id, name, joined, seen, username, premium, msgs) VALUES(?,?,?,?,?,?,?,1) "
        "ON CONFLICT(chat_id, user_id) DO UPDATE SET seen=excluded.seen, name=excluded.name, "
        "username=excluded.username, premium=excluded.premium, msgs=msgs+1",
        chat.id, u.id, uname(u), time.time(), time.time(), u.username, int(bool(u.is_premium)))
+    if old_m and old_m["name"] and (old_m["name"] != uname(u) or (old_m["username"] or "") != (u.username or "")):
+        bg(name_changed(chat, u, old_m["name"], old_m["username"]))
     admin = await is_admin(chat.id, u.id)
     if admin and not (c["force"].get("test") and c["force"]["on"]):
         return
@@ -3018,13 +3072,12 @@ def add_kb():
 LANG_BTN = (("uz", "🇺🇿 O'zbekcha"), ("ru", "🇷🇺 Русский"), ("en", "🇬🇧 English"))
 
 
-def start_kb(uid=None):
+def start_kb(uid=None, first=False):
     rows = [[btn("🛡 Boshqaruv paneli", "primary", web_app=WebAppInfo(url=WEBAPP_URL))],
             [btn("📊 Kanal statistikasi", callback_data="cstl")],
             [btn("🎬 Video qo'llanma", "success", callback_data="vid:0")],
             [btn("➕ Guruhga qo'shish", url=add_link()), btn("📢 Kanalga qo'shish", url=add_ch_link())]]
-    r = q1("SELECT lang_set FROM users WHERE user_id=?", uid) if uid else None
-    if uid and not (r and r["lang_set"]):             # 🌐 til hali tanlanmagan — bir bosishda tanlash
+    if first:                                         # 🌐 til tugmalari — faqat eng birinchi /start da
         rows.append([btn(("✓ " if k == "uz" else "") + t, callback_data=f"setlang:{k}") for k, t in LANG_BTN])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -3092,7 +3145,8 @@ async def start(msg: Message, command: CommandObject):
     arg = (command.args or "").strip()
     ref = int(arg[3:]) if arg.startswith("ref") and arg[3:].isdigit() else None
     valid = ref and ref != u.id and not u.is_bot and q1("SELECT 1 FROM users WHERE user_id=?", ref)
-    if touch_user(u, ref if valid else None) and valid:
+    first = touch_user(u, ref if valid else None)      # 🆕 botga birinchi marta kirdi
+    if first and valid:
         await credit_ref(ref, u)
     if arg == "stats":
         return await cmd_stats(msg)
@@ -3114,7 +3168,7 @@ async def start(msg: Message, command: CommandObject):
         return await msg.answer(f"📜 <b>{html.escape(g['title'] if g else '')}</b>\nGuruh qoidalari tayyor 👇",
                                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn(
                                     "📖 Qoidalarni ochish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?rules={cid}"))]]))
-    await msg.answer(start_text(u), reply_markup=start_kb(u.id))
+    await msg.answer(start_text(u), reply_markup=start_kb(u.id, first=first))
     for pre in ("me", "top", "st", "id"):
         rest = arg[len(pre):]
         if arg.startswith(pre) and rest.lstrip("-").isdigit() and get_group(int(rest)):
@@ -4226,7 +4280,7 @@ def series(chat_id, field, n=30):
     return [rows.get(today(n - 1 - i), 0) for i in range(n)]
 
 
-LOG_TXT = {"join": "kirdi", "leave": "chiqdi", "ban": "chiqarildi", "kick": "chiqarildi", "mute": "mute qilindi",
+LOG_TXT = {"rename": "ismini o'zgartirdi", "join": "kirdi", "leave": "chiqdi", "ban": "chiqarildi", "kick": "chiqarildi", "mute": "mute qilindi",
            "warn": "warn oldi", "unwarn": "warn olib tashlandi", "clone": "klon bo'lishi mumkin", "lock": "guruhni yopdi"}
 
 
@@ -4277,6 +4331,7 @@ async def group_view(chat_id, uid=None):
         "ph": ph_url("c", chat_id),
         "spam": c["spam"], "words": c["words"], "fake": {**c["fake"], "dead": k.get("dead", 0)},
         "captcha": c["captcha"], "imp": c.get("imp", True), "alert": c.get("alert", True),
+        "namew": c.get("namew") or {"on": True, "show": "group"},
         "imp_names": c.get("imp_names", []), "clones": k.get("clones", 0), "hidden_n": k.get("hidden", 0),
         "clone_log": [{"n": r["name"] or "?", "note": r["note"] or "", "m": int((time.time() - r["ts"]) // 60)}
                       for r in q("SELECT * FROM logs WHERE chat_id=? AND kind='clone' ORDER BY ts DESC LIMIT 20", chat_id)],
@@ -4440,6 +4495,8 @@ def clean_cfg(new, old):
     c["captcha"] = {"on": bool(new.get("captcha", {}).get("on"))}
     c["imp"] = bool(new.get("imp", True))
     c["alert"] = bool(new.get("alert", True))
+    nw_ = new.get("namew") or {}
+    c["namew"] = {"on": bool(nw_.get("on", True)), "show": "admins" if nw_.get("show") == "admins" else "group"}
     fo = new.get("force", {})
     lst = []
     old_links = {x["id"]: x.get("link") for x in (old.get("force") or {}).get("list", [])}
@@ -4489,7 +4546,7 @@ def clean_cfg(new, old):
     return c
 
 
-RIGHT_OF = {k: "can_restrict_members" for k in ("spam", "words", "fake", "captcha", "imp", "imp_names", "alert", "warn",
+RIGHT_OF = {k: "can_restrict_members" for k in ("spam", "words", "fake", "captcha", "imp", "imp_names", "alert", "warn", "namew",
                                                 "flood", "add", "join")}
 RIGHT_OF.update({k: "can_change_info" for k in ("force", "wel", "svc", "night")})
 
@@ -5329,7 +5386,7 @@ async def main():
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
     GCMD = [("help", "📖 Barcha buyruqlar"), ("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
-            ("id", "🆔 Profil va ID"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"),
+            ("id", "🆔 Profil va ID"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"), ("tarix", "✏️ Ism tarixi (javob qilib, adminlar)"),
             ("warn", "⚠️ Warn (adminlar)"), ("unwarn", "➖ Unwarn (adminlar)"), ("mute", "🔇 Mute: /mute 1h (adminlar)"),
             ("unmute", "🔊 Unmute (adminlar)"), ("ban", "⛔ Ban (adminlar)"), ("unban", "✅ Unban (adminlar)"),
             ("del", "🗑 Xabarni o'chirish (adminlar)"), ("pin", "📌 Mahkamlash (adminlar)"),
