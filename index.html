@@ -1445,10 +1445,11 @@ function drawGuest(){
   $("guestBox").innerHTML=`<div class="gcard"><div class="gc-ic">🛡</div><div class="x"><b>Guruh yoki kanalingiz bormi?</b><small>Botni qo'shing — himoya, zayavkalar va statistika bir joyda. Majburiy emas.</small></div>
       <button class="btn sm" id="gxAdd">➕ Qo'shish</button></div>`;
   $("gxAdd").onclick=addPick; }
-function newsShow(n){ sheet(`<div style="text-align:center;font-size:46px;margin-bottom:4px">🆕</div><h2 style="text-align:center;margin:0 0 12px">Nima yangi</h2>
+function newsShow(n,back){ sheet(`<div style="text-align:center;font-size:46px;margin-bottom:4px">🆕</div><h2 style="text-align:center;margin:0 0 12px">Nima yangi</h2>
     <div class="card" style="white-space:pre-wrap;line-height:1.55;margin:0 0 14px">${esc(n.text)}</div><button class="btn" id="nwOk" style="width:100%">👍 Tushunarli</button>`);
-  $("nwOk").onclick=()=>{ try{ localStorage.setItem("qr_news",String(n.id)); }catch(_){} close(); };
-  try{ localStorage.setItem("qr_news",String(n.id)); }catch(_){} }
+  const seen=()=>{ if(n.id>0) try{ localStorage.setItem("qr_news",String(n.id)); }catch(_){} };   // ko'rib chiqish (id=0) belgini buzmasin
+  $("nwOk").onclick=()=>{ seen(); close(); if(typeof back==="function") setTimeout(back,250); };
+  seen(); }
 /* ── 📜 Guruh qoidalari (chiroyli ko'rinish) ── */
 const RL_RX=/^(\d{1,2}\s*[.)\-:]|[-•▪▫◾◽●○*➤►»]|[✅☑✔➡▶]️?)\s*/u;
 function rulesParse(t){ const L=String(t||"").split("\n").map(x=>x.trim()); const num=L.filter(x=>RL_RX.test(x)).length>=2;

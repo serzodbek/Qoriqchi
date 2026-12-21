@@ -422,6 +422,7 @@ def is_mod(chat_id, uid):
 
 
 MOD_RIGHTS = ("can_restrict_members", "can_delete_messages")
+AS_MOD = contextvars.ContextVar("as_mod", default=False)      # amalni moderator bajaryapti
 
 
 async def check_right(msg, right, mod_ok=False):
@@ -429,6 +430,7 @@ async def check_right(msg, right, mod_ok=False):
     if (mod_ok and right in MOD_RIGHTS and msg.from_user and is_mod(msg.chat.id, msg.from_user.id)
             and not await is_admin(msg.chat.id, msg.from_user.id)):
         ADM.set(msg.from_user.id)
+        AS_MOD.set(True)
         return True
     if not await is_admin(msg.chat.id, msg.from_user.id):
         await reply_tmp(msg, "⛔ Bu buyruq faqat adminlar uchun.", 15)
@@ -755,9 +757,11 @@ def bad_file(msg):
     return None
 
 
-async def check_user(chat_id, u):
-    """(shubhali?, rasm bor?, yosh matni). Faqat yoqilgan tekshiruvlar hisobga olinadi."""
-    f = cfg(chat_id)["fake"]
+async def check_user(chat_id, u, for_join=False):
+    """(shubhali?, rasm bor?, yosh matni). Faqat yoqilgan tekshiruvlar hisobga olinadi.
+    for_join — Zayavka «Tekshirib» rejimi: Himoya sozlamasidan qat'i nazar o'z mezonlari bilan
+    (begona belgili ism va 7 kundan yosh akkaunt)."""
+    f = {"on": True, "arabic": True, "newacc": True, "nophoto": False, "days": 7} if for_join else cfg(chat_id)["fake"]
     photo = True
     try:
         photo = (await bot.get_user_profile_photos(u.id, limit=1)).total_count > 0
@@ -1406,6 +1410,10 @@ async def on_bot_status(ev: ChatMemberUpdated):
 @dp.chat_member()
 async def on_member(ev: ChatMemberUpdated):
     chat, u = ev.chat, ev.new_chat_member.user
+    st_ = {ev.old_chat_member.status, ev.new_chat_member.status}
+    if st_ & {ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR}:   # 👮 admin qo'shildi/olindi/huquqi o'zgardi
+        _admins.pop(chat.id, None)
+        _rights.pop(chat.id, None)
     if _in(ev.new_chat_member):                        # 📥 qo'shildi — kutayotgan zayavkasi bo'lsa, «qabul qilingan»
         ex("UPDATE requests SET status='yes' WHERE chat_id=? AND user_id=? AND status='pending'", chat.id, u.id)
     elif ev.new_chat_member.status == ChatMemberStatus.KICKED:
@@ -2008,7 +2016,7 @@ def who(u):
     """Admin nomi (anonim admin bo'lsa — 'Anonim admin')."""
     if not u or u.id == 1087968824:
         return "Anonim admin"
-    return mention(u)
+    return mention(u) + (" · 🛡 moderator" if AS_MOD.get() else "")
 
 
 def tlink(uid, name):
@@ -2180,8 +2188,13 @@ async def cmd_mods(msg: Message):
 async def cmd_staff(msg: Message):
     """👥 Guruh jamoasi (menyuda ko'rinmaydi): ega → bosh adminlar → adminlar → moderatorlar."""
     cid = msg.chat.id
-    await admin_list(cid)
-    mems = list((_rights.get(cid) or {}).values())
+    try:
+        mems = list(await bot.get_chat_administrators(cid))          # har doim yangi ro'yxat
+    except Exception as ex_:
+        log.info("staff %s: %s", cid, ex_)
+        mems = list((_rights.get(cid) or {}).values())
+    if not mems:
+        return await reply_tmp(msg, "❗ Adminlar ro'yxatini olib bo'lmadi — bot guruhda admin ekanini tekshiring.")
     e = html.escape
 
     def who_(u, title=None, anon=False):
@@ -2190,11 +2203,18 @@ async def cmd_staff(msg: Message):
         lab = f"@{e(u.username)}" if getattr(u, "username", None) else tlink(u.id, uname(u))
         return lab + (f" — <i>{e(title)}</i>" if title else "")
 
+    # ⭐ Bosh admin — barcha huquqlari yoqilgan admin («Anonim qolish»dan tashqari).
+    need = ["can_manage_chat", "can_change_info", "can_delete_messages", "can_restrict_members", "can_invite_users",
+            "can_pin_messages", "can_manage_video_chats", "can_promote_members"]
+    if getattr(msg.chat, "is_forum", False):
+        need.append("can_manage_topics")
+    adm_all = [m for m in mems if m.status == ChatMemberStatus.ADMINISTRATOR]
+    for k in ("can_post_stories", "can_edit_stories", "can_delete_stories"):     # guruhda bor bo'lsagina talab qilinadi
+        if any(getattr(m, k, False) for m in adm_all):
+            need.append(k)
+
     def is_head(m):
-        if getattr(m, "can_promote_members", False):
-            return True
-        return all(getattr(m, k, False) for k in ("can_change_info", "can_delete_messages", "can_restrict_members",
-                                                  "can_invite_users", "can_pin_messages"))
+        return all(getattr(m, k, False) for k in need)
 
     owner = [m for m in mems if m.status == ChatMemberStatus.CREATOR]
     adm = [m for m in mems if m.status == ChatMemberStatus.ADMINISTRATOR and not m.user.is_bot]
@@ -2346,6 +2366,8 @@ async def mod_button(cb: CallbackQuery):
     chat_id = cb.message.chat.id
     right = MD_RIGHT.get(act)
     mod_ = act in ("warn", "unwarn", "unmute") and is_mod(chat_id, cb.from_user.id)
+    if mod_ and not await is_admin(chat_id, cb.from_user.id):
+        AS_MOD.set(True)
     if not mod_ and not await is_admin(chat_id, cb.from_user.id):
         return await cb.answer("⛔ Bu tugma faqat adminlar uchun.", show_alert=True)
     if not mod_ and right and not await has_right(chat_id, cb.from_user.id, right):
@@ -2531,14 +2553,14 @@ async def name_changed(chat, u, old_name, old_un):
         return
     e = html.escape
     who = "Admin" if await is_admin(chat.id, u.id) else "A'zo"
-    parts = [f"✏️ <b>{who} o‘z ma'lumotlarini o‘zgartirdi!</b>"]
+    parts = [f"✏️ <b>{who} o'z ma'lumotlarini o'zgartirdi!</b>"]
     if old_name != new_name:                                  # 💬 ism va username — iqtibos ichida
         parts.append(f"<blockquote>👤 Avvalgi ism: {e(old_name)}\n"
                      f"👤 Yangi ism: <a href=\"tg://user?id={u.id}\">{e(new_name)}</a></blockquote>")
     if (old_un or "") != (new_un or ""):
         parts.append(f"<blockquote>🔹 Avvalgi username: {'@' + e(old_un) if old_un else 'yo‘q'}\n"
                      f"🔹 Yangi username: {'@' + e(new_un) if new_un else 'yo‘q'}</blockquote>")
-    parts.append("🛡 Barcha o‘zgarishlar bot tomonidan kuzatib boriladi.")
+    parts.append("🛡 Barcha o'zgarishlar bot tomonidan kuzatib boriladi.")
     txt = "\n\n".join(parts)
     log_add(chat.id, "rename", u, note=f"{old_name} → {new_name}")
     if nw.get("show") == "admins":
@@ -3654,7 +3676,7 @@ async def on_request(req: ChatJoinRequest):
     chat, u = req.chat, req.from_user
     register_group(chat)
     j = cfg(chat.id)["join"]
-    bad, photo, acc = await check_user(chat.id, u)
+    bad, photo, acc = await check_user(chat.id, u, for_join=True)
     ex("INSERT OR REPLACE INTO requests(chat_id, user_id, name, username, ts, photo, acc, ok, status) "
        "VALUES(?,?,?,?,?,?,?,?,'pending')", chat.id, u.id, uname(u), u.username, time.time(), int(photo), acc,
        int(not bad))
@@ -5707,7 +5729,14 @@ async def broadcast(c, target, report_to):
               [r["chat_id"] for r in q("SELECT chat_id FROM groups WHERE active=1 AND type='group'")]
         for i, cid in enumerate(ids):
             try:
-                await send_content(cid, c, kb)
+                try:
+                    await send_content(cid, c, kb)
+                except Exception as e1:                   # ⏳ Telegram «sekinroq» desa — kutib, bir marta qayta urinadi
+                    ra = getattr(e1, "retry_after", None)
+                    if not ra:
+                        raise
+                    await asyncio.sleep(min(int(ra) + 1, 60))
+                    await send_content(cid, c, kb)
                 ok += 1
             except Exception as e:
                 bad += 1

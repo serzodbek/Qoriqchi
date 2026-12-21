@@ -75,7 +75,7 @@
       <div class="sec">Eng katta guruhlar <a data-to="ownGr">hammasi</a></div>
       <div class="card" style="padding:6px 16px">${act.slice().sort((a, b) => b.mem - a.mem).slice(0, 5).map(rowG).join("") || `<p class="hint" style="padding:12px 0">Hali guruh yo'q</p>`}</div>`;
     $("owB").querySelectorAll("[data-to]").forEach(b => b.onclick = () => Q.go(b.dataset.to));
-    if ($("owNews")) $("owNews").onclick = newsEdit;
+    if ($("owNews")) $("owNews").onclick = () => newsEdit();
     $("oBak").onclick = async () => { if (Q.DEMO) return Q.ok("📦 Zaxira nusxa botga yuborildi"); const r = await Q.API("owner/backup", {}); r.ok ? Q.ok("📦 Zaxira nusxa botga yuborildi") : Q.toast("❌ " + (r.error || "Xato")); };
     bindG("owB");
   }
@@ -229,14 +229,14 @@
         <div><b>${mbTxt(h.db)}</b><span>baza hajmi</span></div><div><b>${N(h.opens)}</b><span>Web App ochildi · 24 soat</span></div></div>
       <p class="hint" style="margin:6px 2px 0">📦 Oxirgi zaxira: ${bk == null ? "hali yo'q — har kuni 04:00 da keladi" : bk < 1 ? "1 soat ichida" : bk + " soat oldin"}</p></div>`;
   }
-  function newsEdit() {
-    const cur = (S && S.stats && S.stats.news) ? S.stats.news.text : "";
+  function newsEdit(draft) {
+    const cur = typeof draft === "string" ? draft : (S && S.stats && S.stats.news) ? S.stats.news.text : "";
     Q.sheet(`<h2 style="margin:0 0 4px">🆕 Nima yangi</h2><p class="hint">Har bir foydalanuvchiga Web App'ni ochganda bir marta chiqadi. Bo'sh qoldirsangiz — o'chadi.</p>
-      <textarea class="fld" id="nwT" rows="7" maxlength="1500" placeholder="Masalan:&#10;🗂 Guruhlar katalogi qo'shildi!&#10;🎧 Support endi Web App ichida.">${esc(cur)}</textarea>
-      <div style="display:flex;gap:8px"><button class="btn gh" id="nwP" style="flex:1">👁 Ko'rish</button><button class="btn" id="nwS" style="flex:2">📢 E'lon qilish</button></div>`);
-    $("nwP").onclick = () => { const t = $("nwT").value.trim(); if (t) Q.newsShow({ id: 0, text: t }); };
-    $("nwS").onclick = async () => {
-      const text = $("nwT").value.trim();
+      <textarea class="fld" id="onwT" rows="7" maxlength="1500" placeholder="Masalan:&#10;🗂 Guruhlar katalogi qo'shildi!&#10;🎧 Support endi Web App ichida.">${esc(cur)}</textarea>
+      <div style="display:flex;gap:8px"><button class="btn gh" id="onwP" style="flex:1">👁 Ko'rish</button><button class="btn" id="onwS" style="flex:2">📢 E'lon qilish</button></div>`);
+    $("onwP").onclick = () => { const t = $("onwT").value.trim(); if (!t) return Q.toast("✏️ Avval matn yozing"); Q.newsShow({ id: 0, text: t }, () => newsEdit(t)); };   // ko'rgach — yozilgan matn bilan qaytadi
+    $("onwS").onclick = async () => {
+      const text = $("onwT").value.trim();
       if (!Q.DEMO) { const r = await Q.API("owner/news", { text }); if (!r.ok) return Q.toast("❌ Saqlanmadi"); S.stats.news = r.news; } else S.stats.news = text ? { id: Date.now(), text } : null;
       Q.close(); Q.toast(text ? "📢 E'lon qilindi — foydalanuvchilar keyingi ochishda ko'radi" : "🗑 Yangilik o'chirildi"); drawPanel();
     };
