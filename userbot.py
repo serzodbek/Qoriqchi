@@ -1154,6 +1154,13 @@ class AutoSender:
         self.upd(uid, last=start)
         await self._batch(uid, a, groups, content, start, g)
 
+    def _keep(self, t):
+        """Fon vazifasini xotirada ushlab turadi — aks holda Python uni yarim yo'lda tozalab yuborishi mumkin."""
+        if not hasattr(self, "_tasks"):
+            self._tasks = set()
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
+
     async def _round_safe(self, uid, aid=0):
         try:
             await (self.round_acc(uid, aid) if aid else self.round(uid))
@@ -1180,13 +1187,13 @@ class AutoSender:
                                 continue
                             if time.time() - (a["last"] or 0) >= jitter(a["last"], ac["every"] or c["every"]):
                                 self.busy.add(key)
-                                asyncio.create_task(self._round_safe(uid, a["id"]))
+                                self._keep(asyncio.create_task(self._round_safe(uid, a["id"])))
                         continue
                     if uid in self.busy:
                         continue
                     if time.time() - (r["last"] or 0) >= jitter(r["last"], c["every"]):
                         self.busy.add(uid)
-                        asyncio.create_task(self._round_safe(uid))
+                        self._keep(asyncio.create_task(self._round_safe(uid)))
                 self.ex("DELETE FROM ah_log WHERE ts<?", time.time() - 30 * 86400)
             except Exception as e:
                 log.warning("avto loop: %s", e)

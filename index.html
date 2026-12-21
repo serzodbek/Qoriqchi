@@ -1207,7 +1207,18 @@ const tg=window.Telegram?.WebApp, DEMO=!tg?.initData;
 if(tg){ tg.ready(); tg.expand(); tg.disableVerticalSwipes?.();
   // telefonlarda — to'liq ekran (boshqa mini ilovalardek: tepada faqat «✕ Yopish» va «⌄ ⋮» tugmalari)
   try{ if(["android","ios"].includes(tg.platform)&&tg.isVersionAtLeast?.("8.0")){ document.documentElement.classList.add("fs"); tg.requestFullscreen?.(); } }catch(_){}
-  tg.onEvent?.("fullscreenFailed",()=>document.documentElement.classList.remove("fs")); }
+  tg.onEvent?.("fullscreenFailed",()=>{ document.documentElement.classList.remove("fs"); fixTop(); });
+  /* 📐 Tepadagi bo'shliq: Telegram «Yangilash»dan keyin xavfsiz hudud o'lchamini ba'zan bermaydi (0 keladi) —
+     shuning uchun o'zimiz so'raymiz va kelmasa, telefon turiga qarab taxminiy qiymat qo'yamiz. */
+  function fixTop(){ const H=document.documentElement;
+    if(tg.isFullscreen===false){ H.classList.remove("fs"); H.style.removeProperty("--st"); return; }
+    if(!H.classList.contains("fs")) return;
+    let t=(tg.safeAreaInset?.top||0)+(tg.contentSafeAreaInset?.top||0);
+    if(t<40) t=tg.platform==="ios"?100:90;
+    H.style.setProperty("--st",t+"px"); }
+  try{ window.Telegram?.WebView?.postEvent?.("web_app_request_safe_area"); window.Telegram?.WebView?.postEvent?.("web_app_request_content_safe_area"); }catch(_){}
+  ["safeAreaChanged","contentSafeAreaChanged","fullscreenChanged","viewportChanged"].forEach(ev=>tg.onEvent?.(ev,fixTop));
+  fixTop(); [150,500,1200,2500].forEach(ms=>setTimeout(fixTop,ms)); }
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const N=n=>Number(n||0).toLocaleString("ru-RU");
@@ -1906,8 +1917,8 @@ function drawJoin(){ const x=g(); if(!x||!$("jB")) return; const j=x.join, own=!
 /* ══════ AVTO XABAR ══════ */
 const EV={"1":"har soatda","3":"har 3 soatda","6":"har 6 soatda","12":"har 12 soatda",day:"har kuni",week:"har hafta"};
 const when=p=>EV[p.every]+(p.time?` · ${p.time}`:"");
-function drawPosts(){ const act=POSTS.filter(p=>p.on);
-  $("pSt").innerHTML=`<div><b style="color:var(--acc)">${act.length}</b><span>faol</span></div><div><b>${N(POSTS.reduce((a,p)=>a+p.sent,0))}</b><span>yuborildi</span></div><div><b>${act.length?"14:00":"—"}</b><span>keyingisi</span></div>`;
+function drawPosts(){ const actv=POSTS.filter(p=>p.on);
+  $("pSt").innerHTML=`<div><b style="color:var(--acc)">${actv.length}</b><span>faol</span></div><div><b>${N(POSTS.reduce((a,p)=>a+p.sent,0))}</b><span>yuborildi</span></div><div><b>${actv.length?"14:00":"—"}</b><span>keyingisi</span></div>`;
   $("pList").innerHTML=POSTS.map((p,i)=>`<div class="post ${p.on?"":"off"}"><div class="h"><div class="ic i5">⏰</div><div class="x"><b>${when(p)}</b><span>${p.groups.map(k=>esc(G[k].name)).join(", ")}</span></div><div class="sw ${p.on?"on":""}" data-t="${i}"></div></div>
     ${p.c?`<p>${p.c.type!=="text"?`<b class="mk">${KIND[p.c.type]}</b> `:""}${entHTML(p.c.text,p.c.ents)}</p>`:p.txt?`<p>${esc(p.txt)}</p>`:`<p class="nomsg">📩 Xabar hali botga yuborilmagan</p>`}<div class="tg">${(p.c?.btns||[]).length?`<span>🔘 ${p.c.btns.reduce((a,r)=>a+r.length,0)} tugma</span>`:p.btn?`<span>🔘 ${esc(p.btn)}</span>`:""}${p.pin?"<span>📌 mahkamlanadi</span>":""}${p.delPrev?"<span>🧹 eskisi o'chadi</span>":""}<span>📨 ${p.sent} marta</span></div>
     <div class="ed"><button data-e="${i}">⚙️ Sozlash</button><button data-m="${i}">📩 Xabar</button><button data-s="${i}">🚀 Yuborish</button></div></div>`).join("")||`<div class="empty">Hali takroriy xabar yo'q</div>`;

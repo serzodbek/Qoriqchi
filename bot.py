@@ -2701,7 +2701,7 @@ async def me_card(chat_id, u, for_admin=False):
     wcnt = wk["cnt"] if wk else 0
     rank = q1("SELECT COUNT(*)+1 n FROM activity WHERE chat_id=? AND week=? AND cnt>?", chat_id, week_key(), wcnt)["n"] if wcnt else None
     j = q1("SELECT note FROM logs WHERE chat_id=? AND user_id=? AND kind='join' ORDER BY ts DESC LIMIT 1", chat_id, u.id)
-    adder = j["note"].replace("qo'shdi: ", "") if j and j["note"].startswith("qo'shdi: ") else None
+    adder = j["note"].replace("qo'shdi: ", "") if j and (j["note"] or "").startswith("qo'shdi: ") else None
     try:
         st = (await bot.get_chat_member(chat_id, u.id)).status
     except Exception:
