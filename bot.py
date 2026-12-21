@@ -1756,10 +1756,9 @@ def del_later(chat_id, mid, sec):
 
 
 async def reply_tmp(msg, text, sec=60, **kw):
+    """Buyruqqa javob — endi o'chirilmaydi (ega so'rovi: buyruqlar va javoblari guruhda qoladi)."""
     try:
-        m = await msg.reply(text, **kw)
-        del_later(m.chat.id, m.message_id, sec)
-        return m
+        return await msg.reply(text, **kw)
     except Exception:
         return None
 
@@ -2292,46 +2291,6 @@ async def cmd_about(msg: Message):
     await msg.reply(f"ℹ️ <b>{e(g['title'])}</b>\n\n<blockquote>" + "\n".join(lines) + "</blockquote>", reply_markup=kb)
 
 
-@dp.message(GROUPS, Command("luck", prefix=CMD_PREFIX))
-async def cmd_luck(msg: Message, command: CommandObject = None):
-    """🎲 Omadli a'zo: oxirgi 30 kunda yozgan a'zolar orasidan tasodifiy g'olib (adminlar ishga tushiradi)."""
-    cid = msg.chat.id
-    if not await is_admin(cid, msg.from_user.id):
-        return await reply_tmp(msg, "⛔ /luck ni faqat adminlar ishga tushira oladi.", 15)
-    try:
-        n = max(1, min(10, int((command.args or "1").split()[0]))) if command else 1
-    except ValueError:
-        n = 1
-    day = today()
-    used = (cnt(cid).get("luck") or {}).get(f"{day}:{msg.from_user.id}", 0)
-    if used >= 3:
-        return await reply_tmp(msg, "⏳ /luck ni kuniga 3 marta ishlatish mumkin. Ertaga yana urinib ko'ring.", 15)
-    pool = [r for r in q("SELECT user_id, name FROM members WHERE chat_id=? AND seen>=? AND msgs>0", cid, time.time() - 30 * 86400)
-            if r["user_id"] not in (BOT_ID, 777000, 1087968824, 136817688)]          # adminlar ham qatnashadi
-    if len(pool) < n:
-        return await reply_tmp(msg, f"🎲 Tanlash uchun yetarli faol a'zo yo'q (oxirgi 30 kunda yozganlar: {len(pool)} ta).", 20)
-    c_ = cnt(cid)
-    c_["luck"] = {k: v for k, v in (c_.get("luck") or {}).items() if k.startswith(day)}   # eski kunlarni tozalaymiz
-    c_["luck"][f"{day}:{msg.from_user.id}"] = used + 1
-    ex("UPDATE groups SET cnt=? WHERE chat_id=?", json.dumps(c_), cid)
-    e = html.escape
-    m = await msg.answer("🎲 <b>Omadli a'zo tanlanmoqda…</b>\n\n<blockquote>🔄 …</blockquote>")
-    for i in range(6):                                  # 🎰 ismlar aylanadi
-        await asyncio.sleep(0.75)
-        try:
-            await m.edit_text(f"🎲 <b>Omadli a'zo tanlanmoqda{'.' * (i % 3 + 1)}</b>\n\n<blockquote>🔄 {e(random.choice(pool)['name'] or '…')}</blockquote>")
-        except Exception:
-            pass
-    win = random.sample(pool, n)
-    medals = ["🏆", "🥈", "🥉"] + ["🎖"] * 7
-    body = "\n".join(f"{medals[i] if n > 1 else '🏆'} {tlink(w['user_id'], w['name'])}" for i, w in enumerate(win))
-    try:
-        await m.edit_text(f"🎉 <b>Omad kulib boqdi!</b>\n\n<blockquote>{body}</blockquote>\n\n"
-                          f"🎲 {N_(len(pool))} ta faol a'zo orasidan tasodifiy tanlandi", disable_web_page_preview=True)
-    except Exception:
-        pass
-
-
 @dp.message(GROUPS, Command("info", "kim", prefix=CMD_PREFIX))
 async def cmd_info(msg: Message):
     """🪪 A'zo kartochkasi (adminlar uchun): xabarga javob qilib /info — hammasi bir joyda, guruhning o'zida."""
@@ -2386,17 +2345,15 @@ async def cmd_tarix(msg: Message):
 @dp.message(GROUPS, Command("report", prefix=CMD_PREFIX))
 async def cmd_report(msg: Message):
     r = msg.reply_to_message
-    await delete(msg, spam=False)
     if not r:
-        return
+        return await reply_tmp(msg, "↩️ Shikoyat qilmoqchi bo'lgan xabarga <b>javob</b> qilib /report yozing.")
     link = (f"https://t.me/{msg.chat.username}/{r.message_id}" if msg.chat.username
             else f"https://t.me/c/{str(msg.chat.id).replace('-100', '')}/{r.message_id}")
     who_ = uname(r.from_user) if r.from_user else "?"
     bg(notify(msg.chat.id, "report", f"🚩 {html.escape(uname(msg.from_user))} shikoyat qildi: "
                                      f"{html.escape(who_)} xabari — <a href=\"{link}\">ko'rish</a>"))
     try:
-        m = await bot.send_message(msg.chat.id, "✅ Shikoyatingiz adminlarga yuborildi.")
-        del_later(msg.chat.id, m.message_id, 15)
+        await bot.send_message(msg.chat.id, "✅ Shikoyatingiz adminlarga yuborildi.")
     except Exception:
         pass
 
@@ -2435,7 +2392,6 @@ async def cmd_pin(msg: Message):
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
                 btn("✅ Ha", "success", callback_data=f"pin:y:{mid}:{msg.from_user.id}"),
                 btn("❌ Yo'q", "danger", callback_data=f"pin:n:{mid}:{msg.from_user.id}")]]))
-        del_later(msg.chat.id, q_.message_id, 120)
     except Exception:
         pass
 
@@ -2657,7 +2613,6 @@ HELP_TXT = ("📖 <b>{bot} buyruqlari</b>\n\n"
             "├ /pin · /unpin — mahkamlash\n"
             "├ /lock 1h · /unlock — guruhni yopish\n"
             "├ /info — a'zo kartochkasi (xabarga reply qilib)\n"
-            "├ /luck — omadli a'zoni tanlash (/luck 3 — 3 ta, kuniga 3 marta)\n"
             "├ /tarix — ism tarixi (xabarga reply qilib)\n"
             "└ /stat — guruh statistikasi")
 
@@ -2976,6 +2931,10 @@ async def guard(msg: Message):
     admin = await is_admin(chat.id, u.id)
     if admin and not (c["force"].get("test") and c["force"]["on"]):
         return
+    is_cmd = bool(msg.text and msg.text.startswith("/") and any(e.type == "bot_command" and e.offset == 0
+                                                                for e in (msg.entities or [])))
+    if is_cmd and not LINK_RE.search(msg.text) and not any(e.type in ("url", "text_link") for e in msg.entities or []):
+        return                                       # ⌨️ buyruqlar hech qachon o'chirilmaydi (havolasiz bo'lsa)
     if not admin:
         bg(clone_check(chat, u))
         text = msg.text or msg.caption or ""
@@ -5873,7 +5832,7 @@ async def main():
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
     GCMD = [("help", "📖 Barcha buyruqlar"), ("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
-            ("id", "🆔 Profil va ID"), ("stats", "📊 Guruh statistikasi — rasm"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"), ("about", "ℹ️ Guruh haqida"), ("info", "🪪 A'zo kartochkasi (javob qilib, adminlar)"), ("luck", "🎲 Omadli a'zo (adminlar)"), ("tarix", "✏️ Ism tarixi (javob qilib, adminlar)"),
+            ("id", "🆔 Profil va ID"), ("stats", "📊 Guruh statistikasi — rasm"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"), ("about", "ℹ️ Guruh haqida"), ("info", "🪪 A'zo kartochkasi (javob qilib, adminlar)"), ("tarix", "✏️ Ism tarixi (javob qilib, adminlar)"),
             ("warn", "⚠️ Warn (adminlar)"), ("unwarn", "➖ Unwarn (adminlar)"), ("mute", "🔇 Mute: /mute 1h (adminlar)"),
             ("unmute", "🔊 Unmute (adminlar)"), ("ban", "⛔ Ban (adminlar)"), ("unban", "✅ Unban (adminlar)"),
             ("del", "🗑 Xabarni o'chirish (adminlar)"), ("pin", "📌 Mahkamlash (adminlar)"),
