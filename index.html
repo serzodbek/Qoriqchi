@@ -1207,17 +1207,20 @@ const tg=window.Telegram?.WebApp, DEMO=!tg?.initData;
 if(tg){ tg.ready(); tg.expand(); tg.disableVerticalSwipes?.();
   // telefonlarda — to'liq ekran (boshqa mini ilovalardek: tepada faqat «✕ Yopish» va «⌄ ⋮» tugmalari)
   try{ if(["android","ios"].includes(tg.platform)&&tg.isVersionAtLeast?.("8.0")){ document.documentElement.classList.add("fs"); tg.requestFullscreen?.(); } }catch(_){}
-  tg.onEvent?.("fullscreenFailed",()=>{ document.documentElement.classList.remove("fs"); fixTop(); });
+  tg.onEvent?.("fullscreenFailed",()=>{ fsSettled=true; document.documentElement.classList.remove("fs"); document.documentElement.style.removeProperty("--st"); });
   /* 📐 Tepadagi bo'shliq: Telegram «Yangilash»dan keyin xavfsiz hudud o'lchamini ba'zan bermaydi (0 keladi) —
      shuning uchun o'zimiz so'raymiz va kelmasa, telefon turiga qarab taxminiy qiymat qo'yamiz. */
+  let fsSettled=false;                       // to'liq ekran so'rovi javobi keldimi (kelguncha «fs» ni olib tashlamaymiz)
   function fixTop(){ const H=document.documentElement;
-    if(tg.isFullscreen===false){ H.classList.remove("fs"); H.style.removeProperty("--st"); return; }
+    if(tg.isFullscreen===true) H.classList.add("fs");
+    else if(tg.isFullscreen===false&&fsSettled){ H.classList.remove("fs"); H.style.removeProperty("--st"); return; }
     if(!H.classList.contains("fs")) return;
     let t=(tg.safeAreaInset?.top||0)+(tg.contentSafeAreaInset?.top||0);
     if(t<40) t=tg.platform==="ios"?100:90;
     H.style.setProperty("--st",t+"px"); }
   try{ window.Telegram?.WebView?.postEvent?.("web_app_request_safe_area"); window.Telegram?.WebView?.postEvent?.("web_app_request_content_safe_area"); }catch(_){}
-  ["safeAreaChanged","contentSafeAreaChanged","fullscreenChanged","viewportChanged"].forEach(ev=>tg.onEvent?.(ev,fixTop));
+  tg.onEvent?.("fullscreenChanged",()=>{ fsSettled=true; fixTop(); });
+  ["safeAreaChanged","contentSafeAreaChanged","viewportChanged"].forEach(ev=>tg.onEvent?.(ev,fixTop));
   fixTop(); [150,500,1200,2500].forEach(ms=>setTimeout(fixTop,ms)); }
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
