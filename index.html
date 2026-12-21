@@ -1462,6 +1462,9 @@ async function openRules(gid){ gid=+gid; const x=G.find(y=>y.id===gid);
 $("rView").onclick=()=>openRules(g().id);
 const DEEP_JOIN=(()=>{ try{ const sp=tg?.initDataUnsafe?.start_param||""; const m=/^join_(-?\d+)$/.exec(sp); if(m) return +m[1]; const v=new URLSearchParams(location.search).get("join"); return v?+v:null; }catch(_){ return null; } })();
 function openJoin(id){ const i=G.findIndex(y=>y.id===id); if(i<0) return; cur=i; tick(); draw(); go("join",true); }
+const DEEP_GRP=(()=>{ try{ const sp=tg?.initDataUnsafe?.start_param||""; const m=/^g_(-?\d+)$/.exec(sp); if(m) return +m[1]; const v=new URLSearchParams(location.search).get("g"); return v?+v:null; }catch(_){ return null; } })();
+const DEEP_PAGE=(()=>{ try{ const p=new URLSearchParams(location.search).get("p"); return p&&/^\w+$/.test(p)&&p!=="sup"?p:null; }catch(_){ return null; } })();
+function openGrp(id,p){ const i=G.findIndex(y=>y.id===id); if(i<0){ toast("⛔ Bu guruhda admin emassiz yoki bot hali qo'shilmagan"); return; } cur=i; tick(); draw(); go(p&&$(p)?p:"home",true); }
 const DEEP_RULES=(()=>{ try{ const sp=tg?.initDataUnsafe?.start_param||""; const m=/^rules_(-?\d+)$/.exec(sp); if(m) return m[1];
   return new URLSearchParams(location.search).get("rules"); }catch(_){ return null; } })();
 /* ── 👮 Adminlar faolligi ── */
@@ -2344,7 +2347,7 @@ function emptyScreen(){ const d=document.createElement("div");
   $("eAdd").onclick=addPick;
   $("eRe").onclick=()=>location.reload(); }
 async function boot(){
-  if(DEMO){ draw(); peSet(window.PE_MAP||{}); $("demo").textContent="Namuna rejimi — bot ulanganda haqiqiy guruhlaringiz ko'rinadi"; if(DEEP_RULES) openRules(DEEP_RULES); setTimeout(()=>{ $("splash").classList.add("off"); if(!obSeen()&&!DEEP_RULES) obShow(); },2100); return; }
+  if(DEMO){ draw(); peSet(window.PE_MAP||{}); $("demo").textContent="Namuna rejimi — bot ulanganda haqiqiy guruhlaringiz ko'rinadi"; if(DEEP_RULES) openRules(DEEP_RULES); else if(DEEP_PAGE&&$(DEEP_PAGE)) go(DEEP_PAGE,true); setTimeout(()=>{ $("splash").classList.add("off"); if(!obSeen()&&!DEEP_RULES) obShow(); },2100); return; }
   const t0=Date.now(), r=await API("state",{});
   if(!r.ok){ window.BOOT_FAIL=true; const sp=$("splash"), auth=r.error==="auth";
     sp.querySelector("p").style.cssText="text-align:center;padding:0 32px;line-height:1.5";
@@ -2366,8 +2369,8 @@ async function boot(){
   document.body.classList.toggle("guest",!G.length); draw();
   peSet(r.emoji||{});
   setInterval(flush,1000); window.addEventListener("pagehide",flush); document.addEventListener("visibilitychange",()=>document.hidden&&flush());
-  if(DEEP_RULES) openRules(DEEP_RULES); else if(DEEP_JOIN) openJoin(DEEP_JOIN);
-  setTimeout(()=>{ $("splash").classList.add("off"); if(!obSeen()&&!DEEP_RULES&&!DEEP_JOIN) obShow(); },Math.max(0,1900-(Date.now()-t0)));
+  if(DEEP_RULES) openRules(DEEP_RULES); else if(DEEP_JOIN) openJoin(DEEP_JOIN); else if(DEEP_GRP) openGrp(DEEP_GRP,DEEP_PAGE); else if(DEEP_PAGE&&$(DEEP_PAGE)) go(DEEP_PAGE,true);
+  setTimeout(()=>{ $("splash").classList.add("off"); if(!obSeen()&&!DEEP_RULES&&!DEEP_JOIN&&!DEEP_GRP&&!DEEP_PAGE) obShow(); },Math.max(0,1900-(Date.now()-t0)));
 }
 boot();
 }

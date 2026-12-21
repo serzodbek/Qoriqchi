@@ -1202,7 +1202,7 @@ async def on_bot_status(ev: ChatMemberUpdated):
                         "qabul qila olmaydi.")
             try:
                 await bot.send_message(uid, txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn(
-                    "⚙️ Kanalni boshqarish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?join={ev.chat.id}"))]]))
+                    "⚙️ Kanalni boshqarish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?g={ev.chat.id}"))]]))
             except Exception:
                 pass
         return
@@ -1223,11 +1223,11 @@ async def on_bot_status(ev: ChatMemberUpdated):
                 f"🎉 <b>Rahmat! {name} ishga tushdi.</b>\n\n"
                 "Endi bu guruh mening himoyamda: spam va reklamani o'chiraman, klon akkauntlarni aniqlayman, "
                 "yangi a'zolarni kutib olaman.\n\n"
-                "👮 Adminlar uchun: /warn, /mute, /ban, /pin, /lock\n"
+                "👮 Adminlar uchun: /settings, /warn, /mute, /ban, /pin, /lock\n"
                 "👤 A'zolar uchun: /me, /top, /id\n\n"
                 "⚙️ Sozlamalarni o'zgartirish uchun pastdagi tugmani bosing.",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [btn("⚙️ Sozlash", "primary", url=f"https://t.me/{BOT_USERNAME}?start=panel")],
+                    [btn("⚙️ Sozlash", "primary", url=settings_url(ev.chat.id))],
                     [btn("➕ Boshqa guruhga qo'shish", url=add_link())]]))
         else:
             m = await bot.send_message(
@@ -2606,6 +2606,7 @@ HELP_TXT = ("📖 <b>{bot} buyruqlari</b>\n\n"
             "├ /stats — guruh statistikasi (rasm)\n"
             "└ /report — adminlarga shikoyat (xabarga reply qilib)\n\n"
             "👮 <b>Adminlar uchun:</b>\n"
+            "├ /settings — guruh sozlamalari\n"
             "├ /warn · /unwarn — ogohlantirish\n"
             "├ /mute 1h · /unmute — yozishni cheklash\n"
             "├ /ban · /unban — guruhdan chiqarish\n"
@@ -2622,7 +2623,7 @@ async def help_cmd(msg: Message):
     del_later(msg.chat.id, msg.message_id, INFO_TTL)
     if not once(("help", msg.chat.id), 60):          # guruhda daqiqasiga bir marta
         return
-    kb = InlineKeyboardMarkup(inline_keyboard=[[btn("⚙️ Sozlash", "primary", url=f"https://t.me/{BOT_USERNAME}?start=panel")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[btn("⚙️ Sozlash", "primary", url=settings_url(msg.chat.id))]])
     try:
         m = await msg.reply(HELP_TXT.format(bot=html.escape(sget("bot_name"))), reply_markup=kb)
         del_later(msg.chat.id, m.message_id, INFO_TTL)
@@ -2641,6 +2642,28 @@ def rules_url(chat_id):
     """Qoidalarni Web App'da ochadigan havola (guruhda web_app tugma ishlamaydi — shuning uchun t.me havola)."""
     return (f"https://t.me/{BOT_USERNAME}?startapp=rules_{chat_id}" if HAS_APP
             else f"https://t.me/{BOT_USERNAME}?start=rules_{chat_id}")
+
+
+def settings_url(chat_id):
+    """Guruh sozlamalarini Mini App'da shu guruh tanlangan holda ochadi."""
+    return (f"https://t.me/{BOT_USERNAME}?startapp=g_{chat_id}" if HAS_APP
+            else f"https://t.me/{BOT_USERNAME}?start=g_{chat_id}")
+
+
+@dp.message(GROUPS, Command("settings", "sozlamalar", "sozla", prefix=CMD_PREFIX))
+async def cmd_settings(msg: Message):
+    """⚙️ Guruh sozlamalari — faqat adminlar; tugma Mini App'ni shu guruh bilan ochadi."""
+    cid = msg.chat.id
+    if not get_group(cid):
+        register_group(msg.chat)
+    if msg.sender_chat and msg.sender_chat.id == cid:
+        pass                                             # anonim admin
+    elif not msg.from_user or not await is_admin(cid, msg.from_user.id):
+        return await reply_tmp(msg, "⛔ Guruh sozlamalarini faqat adminlar o'zgartira oladi.")
+    kb = InlineKeyboardMarkup(inline_keyboard=[[btn("⚙️ Sozlamalarni ochish", "primary", url=settings_url(cid))]])
+    await msg.reply(f"⚙️ <b>{html.escape(msg.chat.title or '')}</b> — sozlamalar\n\n"
+                    "<blockquote>🛡 Himoya va spam\n📢 Majburiy obuna\n📥 Zayavkalar\n👋 Salomlashuv\n📊 Statistika</blockquote>\n\n"
+                    "Hammasi bitta joyda — pastdagi tugmani bosing 👇", reply_markup=kb)
 
 
 def rules_kb(chat_id, label="📖 Qoidalarni o'qish"):
@@ -3507,6 +3530,12 @@ async def start(msg: Message, command: CommandObject):
                 link = f"https://t.me/{g['username']}" if g and g["username"] else None
                 await msg.answer(f"✅ <b>«{t_}»</b> ga qabul qilindingiz! 🎉",
                                  reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn("➡️ O'tish", url=link)]]) if link else None)
+    if arg.startswith("g_") and arg[2:].lstrip("-").isdigit():
+        cid = int(arg[2:])
+        g = get_group(cid)
+        return await msg.answer(f"⚙️ <b>{html.escape(g['title'] if g else '')}</b> sozlamalari 👇",
+                                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn(
+                                    "⚙️ Sozlamalarni ochish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?g={cid}"))]]))
     if arg.startswith("rules_") and arg[6:].lstrip("-").isdigit():
         cid = int(arg[6:])
         g = get_group(cid)
@@ -3675,8 +3704,10 @@ def cancel_kb():
     return InlineKeyboardMarkup(inline_keyboard=[[btn("✖️ Bekor qilish", callback_data="ask:x")]])
 
 
-def panel_btn():
-    return btn("📱 Panelga qaytish", "primary", web_app=WebAppInfo(url=WEBAPP_URL))
+def panel_btn(page=None, gid=None):
+    """📱 Panelga qaytish — kerakli bo'lim (va guruh) ochiq holda."""
+    qs = "&".join(x for x in (f"p={page}" if page else "", f"g={gid}" if gid else "") if x)
+    return btn("📱 Panelga qaytish", "primary", web_app=WebAppInfo(url=f"{WEBAPP_URL}/?{qs}" if qs else WEBAPP_URL))
 
 
 def ask_set(uid, **d):
@@ -3781,7 +3812,7 @@ async def show_draft(uid, k, c, pid=0):
         head = "📨 <b>Xabar tayyor</b> — yuqorida qanday ko'rinishi 👆"
     else:
         rows.append([btn("🔄 Boshqa xabar yuborish", callback_data=f"ask:new:{k}:{pid}")])
-        rows.append([panel_btn()])
+        rows.append([panel_btn({"ah": "ah", "jmsg": "join", "post": "posts"}.get(k), -pid if k == "jmsg" and pid else None)])
         head = ("✅ <b>Avto xabar saqlandi</b>" if k == "ah" else "✅ <b>Zayavka xabari saqlandi</b>" if k == "jmsg"
                 else "✅ <b>Takroriy xabar saqlandi</b>") + \
                ("\nZayavka tashlaganlarga aynan yuqoridagidek ketadi 👆" if k == "jmsg" else "\nGuruhlarga aynan yuqoridagidek ketadi 👆")
@@ -3955,7 +3986,8 @@ async def ask_input(msg: Message):
             sset(d["key"], msg.text[:1000])
             done = f"✏️ «{TPL_LABEL.get(d['key'], d['key'])}» saqlandi"
         _ask.pop(uid, None)
-        return await msg.answer(f"✅ <b>{done}</b>", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[panel_btn()]]))
+        pb = panel_btn("wel", d["gid"]) if d.get("gid") else panel_btn()
+        return await msg.answer(f"✅ <b>{done}</b>", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[pb]]))
     if k == "btn":
         rows, bad = parse_btns(msg.text or "")
         if not rows:
@@ -5831,7 +5863,7 @@ async def main():
     runner = web.AppRunner(make_app())
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
-    GCMD = [("help", "📖 Barcha buyruqlar"), ("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
+    GCMD = [("help", "📖 Barcha buyruqlar"), ("settings", "⚙️ Guruh sozlamalari (adminlar)"), ("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
             ("id", "🆔 Profil va ID"), ("stats", "📊 Guruh statistikasi — rasm"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"), ("about", "ℹ️ Guruh haqida"), ("info", "🪪 A'zo kartochkasi (javob qilib, adminlar)"), ("tarix", "✏️ Ism tarixi (javob qilib, adminlar)"),
             ("warn", "⚠️ Warn (adminlar)"), ("unwarn", "➖ Unwarn (adminlar)"), ("mute", "🔇 Mute: /mute 1h (adminlar)"),
             ("unmute", "🔊 Unmute (adminlar)"), ("ban", "⛔ Ban (adminlar)"), ("unban", "✅ Unban (adminlar)"),
