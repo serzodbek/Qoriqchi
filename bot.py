@@ -8,6 +8,7 @@ Railway o'zgaruvchilari:
 Domen: Settings → Networking → Generate Domain.  Volume: /data
 """
 
+from types import SimpleNamespace as _NS
 import asyncio
 import secrets
 import contextvars
@@ -265,9 +266,11 @@ def sset(k, v):
 # ═══════════════════════ Guruh sozlamalari ═══════════════════════
 def default_cfg():
     return {
-        "spam": {"links": True, "ads": True, "forward": False, "flood": True, "mention": True, "media": False,
+        "spam": {"links": True, "ads": True, "forward": False, "flood": True, "mention": True, "media": False, "files": True, "edit": True,
                  "chan": True, "hidden": True},
         "words": ["kazino", "stavka"],
+        "allow": [],                                      # ✅ ruxsat etilgan havola va @username'lar
+        "mods": [],                                       # 🛡 moderatorlar (Telegram'da admin emas, bot orqali jazo beradi)
         "fake": {"on": True, "nophoto": False, "newacc": True, "arabic": True, "premium": False, "days": 7, "act": "kick"},
         "captcha": {"on": False},
         "imp": True, "alert": True,
@@ -309,6 +312,10 @@ def cfg(chat_id):
                     c[k] = v
         if (c.get("rules") or "").strip() == OLD_RULES:          # eski standart matn — endi standart yo'q
             c["rules"] = ""
+        # 🗑 ega so'rovi bilan olib tashlangan himoyalar — eski sozlamada yoqilgan bo'lsa ham ishlamaydi
+        c["spam"]["mention"] = c["spam"]["media"] = False
+        c["fake"].update(nophoto=False, newacc=False, arabic=False)
+        c["jlog"] = ""
         _cfg_cache[chat_id] = c
     return c
 
@@ -410,8 +417,19 @@ async def has_right(chat_id, uid, right):
     return bool(getattr(m, right, False))
 
 
-async def check_right(msg, right):
-    """Admin emas yoki huquqi yo'q bo'lsa — aytib, False qaytaradi."""
+def is_mod(chat_id, uid):
+    return uid in (cfg(chat_id).get("mods") or [])
+
+
+MOD_RIGHTS = ("can_restrict_members", "can_delete_messages")
+
+
+async def check_right(msg, right, mod_ok=False):
+    """Admin emas yoki huquqi yo'q bo'lsa — aytib, False qaytaradi. mod_ok — moderatorga ham ruxsat."""
+    if (mod_ok and right in MOD_RIGHTS and msg.from_user and is_mod(msg.chat.id, msg.from_user.id)
+            and not await is_admin(msg.chat.id, msg.from_user.id)):
+        ADM.set(msg.from_user.id)
+        return True
     if not await is_admin(msg.chat.id, msg.from_user.id):
         await reply_tmp(msg, "⛔ Bu buyruq faqat adminlar uchun.", 15)
         return False
@@ -471,7 +489,7 @@ def bg(coro):
 
 
 ADM = contextvars.ContextVar("adm", default=None)      # amalni bajarayotgan admin (adminlar faolligi uchun)
-ADM_KINDS = ("warn", "unwarn", "mute", "unmute", "ban", "unban", "kick", "del", "pin", "lock", "unlock")
+ADM_KINDS = ("warn", "unwarn", "mute", "unmute", "ban", "unban", "kick", "del", "pin", "lock", "unlock", "mod", "unmod")
 
 
 PUN_KINDS = ("ban", "kick", "mute", "warn", "unban", "unmute", "unwarn")
@@ -593,6 +611,148 @@ def acc_label(uid):
 
 
 STRANGE = re.compile(r"[؀-ۿݐ-ݿ一-鿿぀-ヿ가-힯฀-๿]")
+
+
+# ═══ 🔗 Havola va 📣 reklama — aqlli tekshiruv ═══
+URL_RE = re.compile(r"(?:https?://)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})(/[^\s]*)?", re.I)
+TG_HOSTS = ("t.me", "telegram.me", "telegram.dog")
+# oddiy matnda: http/www bilan yoki ma'lum domen oxiri bilan (aks holda «ok.men» kabi so'zlar havola deb o'ylanardi)
+TEXT_URL_RE = re.compile(r"(?:https?://|www\.)[^\s]+|\b(?:[a-z0-9-]+\.)+(?:com|ru|uz|net|org|me|io|info|xyz|site|online|shop|store|app|"
+                         r"link|top|pro|club|biz|cc|co|tv|ly|gg|to|su|kz|tj|kg|tk|ml|ga|cf|gq|live|fun|space|website|click|"
+                         r"dog|news|tech|ai|dev)(?:/[^\s]*)?\b", re.I)
+_uname_kind = {}                       # username -> (vaqt, "user" | "chat" | "bot" | "?")
+
+
+def norm_allow(a):
+    """Ruxsat ro'yxati yozuvi: «https://t.me/Kanal» → «kanal», «@kanal» → «kanal», «https://www.site.uz/x» → «site.uz»."""
+    a = str(a or "").strip().lower()
+    if not a:
+        return ""
+    a = re.sub(r"^https?://", "", a).removeprefix("www.")
+    for h in TG_HOSTS:
+        if a.startswith(h + "/"):
+            a = a[len(h) + 1:]
+            break
+    a = a.lstrip("@").split("?")[0].strip("/ ")
+    if "/" in a and "." not in a.split("/")[0]:
+        a = a.split("/")[0]
+    if "." in a:
+        a = a.split("/")[0]
+    return a[:60] if re.fullmatch(r"[a-z0-9_.+-]+", a) else ""
+
+
+async def own_names(chat_id, c):
+    """Guruhning o'z havolalari: guruh, ulangan kanal, majburiy obuna kanallari + ruxsat ro'yxati."""
+    names = set(c.get("allow") or [])
+    g = get_group(chat_id)
+    if g and g["username"]:
+        names.add(g["username"].lower())
+    lc = await linked_channel(chat_id)
+    if lc:
+        lg = get_group(lc)
+        if lg and lg["username"]:
+            names.add(lg["username"].lower())
+    for f in (c.get("force") or {}).get("list") or []:
+        fid = str(f.get("id", ""))
+        if fid.startswith("@"):
+            names.add(fid[1:].lower())
+        elif f.get("username"):
+            names.add(str(f["username"]).lower())
+    if BOT_USERNAME:
+        names.add(BOT_USERNAME.lower())
+    return names
+
+
+def msg_links(text, ents):
+    """Xabardagi barcha havolalar: (host, birinchi yo'l qismi)."""
+    out, raw = [], []
+    for e in ents or []:
+        if e.type == "text_link" and e.url:
+            raw.append(e.url)
+        elif e.type == "url":
+            try:
+                raw.append(e.extract_from(text))
+            except Exception:
+                pass
+    raw += [m.group(0) for m in TEXT_URL_RE.finditer(text or "")]
+    for r in raw:
+        m = URL_RE.search(r)
+        if not m:
+            continue
+        host = m.group(1).lower().removeprefix("www.")
+        path = (m.group(2) or "").strip("/").split("/")[0].split("?")[0].lower()
+        out.append((host, path))
+    return out
+
+
+def link_allowed(host, path, own):
+    if host in TG_HOSTS:
+        return path.lstrip("@") in own or (path.startswith("+") and path in own)
+    return host in own or any(host.endswith("." + d) for d in own if "." in d)
+
+
+async def uname_kind(un):
+    """@username kimniki: «chat» (kanal/guruh), «bot», «user» yoki «?» (aniqlab bo'lmadi). 6 soat eslab qoladi."""
+    un = un.lower()
+    c = _uname_kind.get(un)
+    if c and time.time() - c[0] < 6 * 3600:
+        return c[1]
+    if un.endswith("bot"):
+        k = "bot"
+    elif q1("SELECT 1 FROM members WHERE lower(username)=? LIMIT 1", un) or q1("SELECT 1 FROM users WHERE lower(username)=? LIMIT 1", un):
+        k = "user"
+    else:
+        try:
+            ch = await bot.get_chat("@" + un)
+            k = "user" if ch.type == ChatType.PRIVATE else "bot" if getattr(ch, "is_bot", False) else "chat"
+        except Exception:
+            k = "?"                                     # Telegram oddiy odamni username orqali ko'rsatmaydi
+    _uname_kind[un] = (time.time(), k)
+    if len(_uname_kind) > 20000:
+        _uname_kind.clear()
+    return k
+
+
+async def ad_reason(msg, text, ents, own):
+    """Reklama bo'lsa — sababini qaytaradi. Oddiy odamni @ bilan chaqirish reklama emas."""
+    if msg.via_bot and (msg.via_bot.username or "").lower() not in own:
+        return "boshqa bot orqali reklama"
+    if msg.reply_markup and getattr(msg.reply_markup, "inline_keyboard", None):
+        return "tugmali reklama xabar"
+    for e in ents or []:
+        if e.type != "mention":
+            continue
+        try:
+            un = e.extract_from(text).lstrip("@").lower()
+        except Exception:
+            continue
+        if not un or un in own:
+            continue
+        k = await uname_kind(un)
+        if k in ("chat", "bot"):
+            return f"@{un} — {'bot' if k == 'bot' else 'kanal yoki guruh'} reklamasi"
+    return None
+
+
+# 🦠 telefon yoki kompyuterga zarar berishi mumkin bo'lgan fayl turlari
+BAD_EXT = {"apk", "xapk", "apks", "apkm", "exe", "msi", "bat", "cmd", "com", "scr", "pif", "vbs", "vbe", "js", "jse", "wsf",
+           "hta", "jar", "ps1", "lnk", "dll", "reg", "cpl", "msc", "ipa", "dmg", "pkg", "sh", "run", "bin"}
+
+
+def bad_file(msg):
+    """Xavfli fayl bo'lsa — kengaytmasini qaytaradi (masalan «.apk»), aks holda None. «rasm.jpg.exe» ham ushlanadi."""
+    d = msg.document
+    if not d:
+        return None
+    name = (d.file_name or "").lower().strip()
+    ext = name.rsplit(".", 1)[-1] if "." in name else ""
+    if ext in BAD_EXT:
+        return "." + ext
+    mt = (d.mime_type or "").lower()
+    if mt in ("application/vnd.android.package-archive", "application/x-msdownload", "application/x-msi",
+              "application/x-ms-installer", "application/java-archive", "application/x-sh"):
+        return "." + (ext or "apk")
+    return None
 
 
 async def check_user(chat_id, u):
@@ -1763,20 +1923,85 @@ async def reply_tmp(msg, text, sec=60, **kw):
         return None
 
 
-async def admin_target(msg: Message, right="can_restrict_members"):
-    """Buyruqni huquqi bor admin yozganini va kimga javob qilinganini tekshiradi."""
-    if not await check_right(msg, right):
-        return None
+def cmd_args(msg):
+    """Buyruqdan keyingi matn (masalan «/mute @ali 1h» → «@ali 1h»)."""
+    t = msg.text or msg.caption or ""
+    parts = t.split(maxsplit=1)
+    return parts[1] if len(parts) > 1 else ""
+
+
+async def resolve_target(msg):
+    """Kimga: javob qilingan xabar, @username, ID yoki ism-belgi (text_mention).
+    → (odam yoki kanal | None, qolgan matn, topilmagan_nom | None)."""
+    rest = cmd_args(msg)
     r = msg.reply_to_message
-    if not r or not r.from_user:
-        await reply_tmp(msg, "↩️ Buyruqni kerakli odamning xabariga <b>javob</b> qilib yozing.", 20)
-        return None
-    if r.sender_chat and r.sender_chat.id != msg.chat.id:
-        return r.sender_chat
-    if await is_admin(msg.chat.id, r.from_user.id):
+    if r and (r.from_user or r.sender_chat) and not (r.from_user and r.from_user.id == 777000 and not r.sender_chat):
+        if r.sender_chat and r.sender_chat.id != msg.chat.id:
+            return r.sender_chat, rest, None
+        if r.from_user:
+            return r.from_user, rest, None
+    tok, _, after = rest.partition(" ")
+    tok, after = tok.strip(), after.strip()
+    if not tok:
+        return None, rest, None
+    for e in msg.entities or []:                               # ism ustiga bosib belgilangan (username'siz) odam
+        if e.type == "text_mention" and e.user:
+            return e.user, (msg.text[e.offset + e.length:] or "").strip(), None
+    uid = None
+    if tok.lstrip("-").isdigit():
+        uid = int(tok)
+    elif re.fullmatch(r"@?[A-Za-z][A-Za-z0-9_]{3,31}", tok):
+        un = tok.lstrip("@").lower()
+        row = (q1("SELECT user_id FROM members WHERE chat_id=? AND lower(username)=?", msg.chat.id, un)
+               or q1("SELECT user_id FROM users WHERE lower(username)=?", un)
+               or q1("SELECT user_id FROM members WHERE lower(username)=? LIMIT 1", un))
+        if row:
+            uid = row["user_id"]
+        else:
+            try:
+                ch = await bot.get_chat("@" + un)
+                if ch.type == ChatType.PRIVATE:
+                    uid = ch.id
+            except Exception:
+                pass
+        if not uid:
+            return None, after, "@" + un
+    else:
+        return None, rest, None
+    try:
+        return (await bot.get_chat_member(msg.chat.id, uid)).user, after, None
+    except Exception:
+        n = q1("SELECT name, username FROM members WHERE chat_id=? AND user_id=?", msg.chat.id, uid)
+        return _NS(id=uid, first_name=(n["name"] if n else str(uid)), last_name=None,
+                                     username=(n["username"] if n else None), is_bot=False,
+                                     full_name=(n["name"] if n else str(uid))), after, None
+
+
+TARGET_HELP = ("↩️ Kimga ekanini ko'rsating — xabariga <b>javob</b> qilib yozing yoki @username / ID qo'shing:\n"
+               "<code>{c} @username</code> yoki <code>{c} 123456789</code>")
+
+
+async def admin_target(msg: Message, right="can_restrict_members", allow_admin=False, mod_ok=False):
+    """Huquqni tekshiradi va kimga qo'llanishini topadi. → (odam | None, qolgan matn)."""
+    if not await check_right(msg, right, mod_ok):
+        return None, ""
+    t, rest, missing = await resolve_target(msg)
+    cmd = ((msg.text or "").split() or ["/"])[0].split("@")[0]
+    if missing:
+        await reply_tmp(msg, f"🔍 <b>{html.escape(missing)}</b> topilmadi — bu odam guruhda biror marta yozgan bo'lishi kerak.\n"
+                             f"ID bilan yozib ko'ring: <code>{html.escape(cmd)} 123456789</code>")
+        return None, rest
+    if not t:
+        await reply_tmp(msg, TARGET_HELP.format(c=html.escape(cmd)))
+        return None, rest
+    if hasattr(t, "first_name") and not allow_admin and await is_admin(msg.chat.id, t.id):
         await reply_tmp(msg, "🙅 Adminga bu buyruqni qo'llab bo'lmaydi.", 15)
-        return None
-    return r.from_user
+        return None, rest
+    if (hasattr(t, "first_name") and is_mod(msg.chat.id, t.id) and t.id != msg.from_user.id
+            and not await is_admin(msg.chat.id, msg.from_user.id)):
+        await reply_tmp(msg, "🙅 Moderator boshqa moderatorni jazolay olmaydi.", 15)
+        return None, rest
+    return t, rest
 
 
 def who(u):
@@ -1874,9 +2099,133 @@ async def do_warn(chat_id, uid, name, delta):
     return max(0, w)
 
 
+@dp.message(GROUPS, Command("kick", prefix=CMD_PREFIX))
+async def cmd_kick(msg: Message):
+    """👢 Chiqarish: ban emas — odam keyin havola orqali qaytib kira oladi."""
+    t, rest = await admin_target(msg)
+    if not t or not hasattr(t, "first_name"):
+        return
+    try:
+        await bot.ban_chat_member(msg.chat.id, t.id, until_date=int(time.time()) + 60)
+        await bot.unban_chat_member(msg.chat.id, t.id, only_if_banned=True)
+    except Exception:
+        return await reply_tmp(msg, "❗ Botda a'zolarni chiqarish huquqi yo'q.")
+    log_add(msg.chat.id, "kick", t, note=rest[:200])
+    await mod_send(msg, f"👢 <b>{tlink(t.id, uname(t))} guruhdan chiqarildi</b>\nXohlasa havola orqali qaytib kira oladi."
+                        + (f"\n📝 Sabab: {html.escape(rest[:200])}" if rest else "") + f"\n👮 {who(msg.from_user)}")
+
+
+async def can_manage_mods(chat_id, uid):
+    """Moderator tayinlash: faqat guruh egasi yoki «Admin qo'shish» huquqi bor admin."""
+    try:
+        m = await bot.get_chat_member(chat_id, uid)
+    except Exception:
+        return False
+    return m.status == ChatMemberStatus.CREATOR or bool(getattr(m, "can_promote_members", False))
+
+
+@dp.message(GROUPS, Command("mod", "unmod", prefix=CMD_PREFIX))
+async def cmd_mod(msg: Message):
+    """🛡 /mod @user — moderator qilish, /unmod @user — olib tashlash. Moderator Telegram'da admin emas:
+    bot orqali faqat /warn, /unwarn, /mute, /unmute ishlata oladi."""
+    cid = msg.chat.id
+    add_ = (msg.text or "").split()[0].lstrip("/.!").split("@")[0].lower() == "mod"
+    if not msg.from_user or not await can_manage_mods(cid, msg.from_user.id):
+        return await reply_tmp(msg, "⛔ Moderatorni faqat guruh egasi yoki «Admin qo'shish» huquqi bor admin tayinlay oladi.")
+    t, _, missing = await resolve_target(msg)
+    cmd = "/mod" if add_ else "/unmod"
+    if missing:
+        return await reply_tmp(msg, f"🔍 <b>{html.escape(missing)}</b> topilmadi — ID bilan yozib ko'ring: <code>{cmd} 123456789</code>")
+    if not t or not hasattr(t, "first_name") or getattr(t, "is_bot", False):
+        return await reply_tmp(msg, TARGET_HELP.format(c=cmd))
+    c = cfg(cid)
+    mods = list(c.get("mods") or [])
+    nm = tlink(t.id, uname(t))
+    if add_:
+        if await is_admin(cid, t.id):
+            return await reply_tmp(msg, f"ℹ️ {nm} allaqachon admin — moderator qilish shart emas.")
+        if t.id in mods:
+            return await reply_tmp(msg, f"ℹ️ {nm} allaqachon moderator.")
+        if len(mods) >= 30:
+            return await reply_tmp(msg, "❗ Ko'pi bilan 30 ta moderator bo'ladi.")
+        mods.append(t.id)
+        text_ = (f"🛡 <b>{nm} moderator bo'ldi!</b>\n\n<blockquote>Endi bot orqali quyidagilarni qila oladi:\n"
+                 "⚠️ /warn · /unwarn — ogohlantirish\n🔇 /mute · /unmute — yozishni cheklash</blockquote>\n\n"
+                 f"👑 Tayinladi: {who(msg.from_user)}")
+    else:
+        if t.id not in mods:
+            return await reply_tmp(msg, f"ℹ️ {nm} moderator emas.")
+        mods.remove(t.id)
+        text_ = f"➖ <b>{nm} endi moderator emas.</b>\n👑 {who(msg.from_user)}"
+    c["mods"] = mods
+    save_cfg(cid, c)
+    ADM.set(msg.from_user.id)
+    log_add(cid, "mod" if add_ else "unmod", t)
+    await msg.reply(text_)
+
+
+@dp.message(GROUPS, Command("mods", "moderatorlar", prefix=CMD_PREFIX))
+async def cmd_mods(msg: Message):
+    mods = cfg(msg.chat.id).get("mods") or []
+    if not mods:
+        return await msg.reply("🛡 Bu guruhda moderator yo'q.\n\nTayinlash: <code>/mod @username</code> (guruh egasi)")
+    rows = []
+    for i, uid in enumerate(mods, 1):
+        r = q1("SELECT name FROM members WHERE chat_id=? AND user_id=?", msg.chat.id, uid)
+        rows.append(f"{i}. {tlink(uid, r['name'] if r and r['name'] else str(uid))}")
+    await msg.reply(f"🛡 <b>Moderatorlar · {len(mods)} ta</b>\n\n<blockquote>" + "\n".join(rows) + "</blockquote>")
+
+
+@dp.message(GROUPS, Command("staff", prefix=CMD_PREFIX))
+async def cmd_staff(msg: Message):
+    """👥 Guruh jamoasi (menyuda ko'rinmaydi): ega → bosh adminlar → adminlar → moderatorlar."""
+    cid = msg.chat.id
+    await admin_list(cid)
+    mems = list((_rights.get(cid) or {}).values())
+    e = html.escape
+
+    def who_(u, title=None, anon=False):
+        if anon:
+            return "<i>Anonim admin</i>"
+        lab = f"@{e(u.username)}" if getattr(u, "username", None) else tlink(u.id, uname(u))
+        return lab + (f" — <i>{e(title)}</i>" if title else "")
+
+    def is_head(m):
+        if getattr(m, "can_promote_members", False):
+            return True
+        return all(getattr(m, k, False) for k in ("can_change_info", "can_delete_messages", "can_restrict_members",
+                                                  "can_invite_users", "can_pin_messages"))
+
+    owner = [m for m in mems if m.status == ChatMemberStatus.CREATOR]
+    adm = [m for m in mems if m.status == ChatMemberStatus.ADMINISTRATOR and not m.user.is_bot]
+    head = [m for m in adm if is_head(m)]
+    rest = [m for m in adm if not is_head(m)]
+    ids = {m.user.id for m in mems}
+    mods = [u for u in (cfg(cid).get("mods") or []) if u not in ids]
+    tree = lambda rows: "\n".join(("└ " if i == len(rows) - 1 else "├ ") + r for i, r in enumerate(rows))
+    parts = [f"👥 <b>{e((msg.chat.title or 'Guruh').upper())} — JAMOA</b>"]
+
+    def block(title, rows):
+        if rows:
+            parts.append(f"{title}\n{tree(rows)}")
+
+    block("👑 <b>Ega</b>", [who_(m.user, getattr(m, "custom_title", None), getattr(m, "is_anonymous", False)) for m in owner]
+          or ["<i>yashirin</i>"])
+    block(f"⭐ <b>Bosh adminlar</b> ({len(head)})",
+          [who_(m.user, getattr(m, "custom_title", None), getattr(m, "is_anonymous", False)) for m in head])
+    block(f"👮 <b>Adminlar</b> ({len(rest)})",
+          [who_(m.user, getattr(m, "custom_title", None), getattr(m, "is_anonymous", False)) for m in rest])
+    mrows = []
+    for uid in mods:
+        r = q1("SELECT name, username FROM members WHERE chat_id=? AND user_id=?", cid, uid)
+        mrows.append(f"@{e(r['username'])}" if r and r["username"] else tlink(uid, r["name"] if r and r["name"] else str(uid)))
+    block(f"🛡 <b>Moderatorlar</b> ({len(mods)})", mrows)
+    await msg.reply("\n\n".join(parts)[:4000], disable_web_page_preview=True)
+
+
 @dp.message(GROUPS, Command("ban", prefix=CMD_PREFIX))
 async def cmd_ban(msg: Message):
-    t = await admin_target(msg)
+    t, _ = await admin_target(msg)
     if not t:
         return
     try:
@@ -1894,18 +2243,13 @@ async def cmd_ban(msg: Message):
 
 @dp.message(GROUPS, Command("unban", prefix=CMD_PREFIX))
 async def cmd_unban(msg: Message, command: CommandObject):
-    if not await check_right(msg, "can_restrict_members"):
+    u, _ = await admin_target(msg, allow_admin=True)
+    if not u or not hasattr(u, "first_name"):
         return
-    r = msg.reply_to_message
-    u = r.from_user if r and r.from_user else None
-    uid = u.id if u else None
-    if not uid and command.args and command.args.strip().lstrip("-").isdigit():
-        uid = int(command.args.strip())
-    if not uid:
-        return await reply_tmp(msg, "↩️ Xabarga javob qiling yoki ID yozing: <code>/unban 123456</code>")
+    uid = u.id
     try:
         await bot.unban_chat_member(msg.chat.id, uid, only_if_banned=True)
-        name = uname(u) if u else (q1("SELECT name FROM members WHERE chat_id=? AND user_id=?", msg.chat.id, uid) or {"name": str(uid)})["name"]
+        name = uname(u)
         await mod_send(msg, t_unban(uid, name, who(msg.from_user)))
     except Exception:
         await reply_tmp(msg, "❗ Bajarib bo'lmadi.")
@@ -1913,12 +2257,12 @@ async def cmd_unban(msg: Message, command: CommandObject):
 
 @dp.message(GROUPS, Command("mute", prefix=CMD_PREFIX))
 async def cmd_mute(msg: Message, command: CommandObject):
-    t = await admin_target(msg)
+    t, rest = await admin_target(msg, mod_ok=True)
     if not t or not hasattr(t, "first_name"):
         return
-    args = (command.args or "").split(maxsplit=1)
+    args = rest.split(maxsplit=1)
     sec = parse_dur(args[0], 3600) if args else 3600
-    why = args[1] if len(args) > 1 else ("" if args and re.fullmatch(r"\d+\s*\w*", args[0]) else (command.args or ""))
+    why = args[1] if len(args) > 1 else ("" if args and re.fullmatch(r"\d+\s*\w*", args[0]) else rest)
     if await mute(msg.chat.id, t.id, sec):
         log_add(msg.chat.id, "mute", t, note=dur_txt(sec))
         await mod_send(msg, t_mute(t.id, uname(t), sec, who(msg.from_user), why), mod_kb("🔊 Unmute", f"md:unmute:{t.id}"))
@@ -1928,7 +2272,7 @@ async def cmd_mute(msg: Message, command: CommandObject):
 
 @dp.message(GROUPS, Command("unmute", prefix=CMD_PREFIX))
 async def cmd_unmute(msg: Message):
-    t = await admin_target(msg)
+    t, _ = await admin_target(msg, allow_admin=True, mod_ok=True)
     if t and hasattr(t, "first_name"):
         if await unmute(msg.chat.id, t.id):
             await mod_send(msg, t_unmute(t.id, uname(t), who(msg.from_user)))
@@ -1966,16 +2310,16 @@ async def warn_apply(chat_id, uid, name, adm_html, why=""):
 
 @dp.message(GROUPS, Command("warn", prefix=CMD_PREFIX))
 async def cmd_warn(msg: Message, command: CommandObject):
-    t = await admin_target(msg)
+    t, rest = await admin_target(msg, mod_ok=True)
     if not t or not hasattr(t, "first_name"):
         return
-    txt, kb = await warn_apply(msg.chat.id, t.id, uname(t), who(msg.from_user), command.args or "")
+    txt, kb = await warn_apply(msg.chat.id, t.id, uname(t), who(msg.from_user), rest)
     await mod_send(msg, txt, kb)
 
 
 @dp.message(GROUPS, Command("unwarn", prefix=CMD_PREFIX))
 async def cmd_unwarn(msg: Message):
-    t = await admin_target(msg)
+    t, _ = await admin_target(msg, allow_admin=True, mod_ok=True)
     if not t or not hasattr(t, "first_name"):
         return
     if get_warns(msg.chat.id, t.id) <= 0:
@@ -2001,9 +2345,10 @@ async def mod_button(cb: CallbackQuery):
     act, arg = parts[1], int(parts[2]) if len(parts) > 2 and parts[2].lstrip("-").isdigit() else 0
     chat_id = cb.message.chat.id
     right = MD_RIGHT.get(act)
-    if not await is_admin(chat_id, cb.from_user.id):
+    mod_ = act in ("warn", "unwarn", "unmute") and is_mod(chat_id, cb.from_user.id)
+    if not mod_ and not await is_admin(chat_id, cb.from_user.id):
         return await cb.answer("⛔ Bu tugma faqat adminlar uchun.", show_alert=True)
-    if right and not await has_right(chat_id, cb.from_user.id, right):
+    if not mod_ and right and not await has_right(chat_id, cb.from_user.id, right):
         return await cb.answer(f"⛔ Sizda «{RIGHT_NAME[right]}» huquqi yo'q.", show_alert=True)
     adm = who(cb.from_user)
     ADM.set(cb.from_user.id)
@@ -2052,7 +2397,7 @@ async def pun_hooks(chat_id, kind, uid, name, note, adm):
     """📋 Jazo jurnali kanaliga yozish va ⚖️ jazolangan odamga e'tiroz imkonini taklif qilish."""
     c, g, e = cfg(chat_id), get_group(chat_id), html.escape
     title = g["title"] if g else ""
-    jl = (c.get("jlog") or "").strip()
+    jl = ""                                          # 📋 jazo jurnali kanali olib tashlangan
     if jl:
         ic, lb = PUN_LABEL.get(kind, ("📋", kind))
         an = None
@@ -2320,26 +2665,63 @@ async def cmd_info(msg: Message):
     await msg.reply("<blockquote>" + "\n".join(lines) + "</blockquote>", reply_markup=kb, disable_web_page_preview=True)
 
 
-@dp.message(GROUPS, Command("tarix", "history", prefix=CMD_PREFIX))
-async def cmd_tarix(msg: Message):
-    """Admin xabarga javob qilib /tarix yozsa — o'sha odamning ism va username tarixi."""
-    r = msg.reply_to_message
-    if not r or not r.from_user or not await is_admin(msg.chat.id, msg.from_user.id):
-        return
-    rows = q("SELECT * FROM namehist WHERE chat_id=? AND user_id=? ORDER BY ts", msg.chat.id, r.from_user.id)
+HIST_LABEL = {"ban": ("⛔", "Ban"), "unban": ("✅", "Unban"), "kick": ("👢", "Chiqarildi"), "mute": ("🔇", "Mute"),
+              "unmute": ("🔊", "Unmute"), "warn": ("⚠️", "Ogohlantirish"), "unwarn": ("➖", "Ogohlantirish olindi"),
+              "mod": ("🛡", "Moderator qilindi"), "unmod": ("➖", "Moderatorlikdan olindi")}
+
+
+@dp.message(GROUPS, Command("history", prefix=CMD_PREFIX))
+async def cmd_history(msg: Message):
+    """📜 A'zo tarixi (adminlar): jazolar va ism/username o'zgarishlari — hammasi bitta joyda."""
+    cid = msg.chat.id
+    if not msg.from_user or not await is_admin(cid, msg.from_user.id):
+        return await reply_tmp(msg, "⛔ A'zo tarixini faqat adminlar ko'ra oladi.")
+    t, _, missing = await resolve_target(msg)
+    if missing:
+        return await reply_tmp(msg, f"🔍 <b>{html.escape(missing)}</b> topilmadi — ID bilan yozib ko'ring: <code>/history 123456789</code>")
+    if not t or not hasattr(t, "first_name"):
+        return await reply_tmp(msg, TARGET_HELP.format(c="/history"))
     e = html.escape
-    if not rows:
-        return await msg.reply(f"✏️ <b>{e(uname(r.from_user))}</b> bot kuzatgan vaqtda ismini o‘zgartirmagan.")
-    out = [f"✏️ <b>{e(uname(r.from_user))}</b> — ism tarixi:"]
-    for x in rows[-15:]:
-        d = datetime.fromtimestamp(x["ts"], TZ).strftime("%d.%m.%Y %H:%M")
-        q_ = [f"🕒 {d}"]
-        if x["old_name"] != x["new_name"]:
-            q_.append(f"👤 {e(x['old_name'] or '?')} → {e(x['new_name'] or '?')}")
-        if (x["old_un"] or "") != (x["new_un"] or ""):
-            q_.append(f"🔹 {'@' + e(x['old_un']) if x['old_un'] else 'yo‘q'} → {'@' + e(x['new_un']) if x['new_un'] else 'yo‘q'}")
-        out.append("<blockquote>" + "\n".join(q_) + "</blockquote>")     # 💬 har bir o'zgarish — iqtibosda
-    await msg.reply("\n\n".join(out))
+    fmt_ = lambda ts: datetime.fromtimestamp(ts, TZ).strftime("%d.%m.%Y %H:%M")
+    m = q1("SELECT joined, msgs FROM members WHERE chat_id=? AND user_id=?", cid, t.id)
+    pun = q("SELECT * FROM logs WHERE chat_id=? AND user_id=? AND kind IN "
+            "('ban','unban','kick','mute','unmute','warn','unwarn','mod','unmod') ORDER BY ts DESC LIMIT 10", cid, t.id)
+    names = q("SELECT * FROM namehist WHERE chat_id=? AND user_id=? ORDER BY ts DESC LIMIT 8", cid, t.id)
+    head = [f"🆔 <code>{t.id}</code>"]
+    if m and m["joined"]:
+        head.append(f"⤵️ Kuzatilmoqda: {datetime.fromtimestamp(m['joined'], TZ).strftime('%d.%m.%Y')} dan")
+    head.append(f"⚠️ Hozirgi ogohlantirish: {get_warns(cid, t.id)}/{wmax(cid)}")
+    if is_mod(cid, t.id):
+        head.append("🛡 Moderator")
+    out = [f"📜 <b>{tlink(t.id, uname(t))} — tarix</b>", "<blockquote>" + "\n".join(head) + "</blockquote>"]
+    if pun:
+        out.append(f"⚖️ <b>Jazolar · {len(pun)}</b>")
+        for x in pun:
+            ic, lb = HIST_LABEL.get(x["kind"], ("📋", x["kind"]))
+            q_ = [f"🕒 {fmt_(x['ts'])}", f"{ic} {lb}"]
+            note = (x["note"] or "").removeprefix("admin: ")
+            if note and not note.startswith("qo'shdi"):
+                q_.append(f"📝 {e(note[:120])}")
+            adm = x["adm"] if "adm" in x.keys() else None
+            if adm:
+                r_ = (q1("SELECT name FROM members WHERE chat_id=? AND user_id=?", cid, adm)
+                      or q1("SELECT name FROM users WHERE user_id=?", adm))
+                q_.append(f"👮 {e(r_['name']) if r_ and r_['name'] else adm}")
+            out.append("<blockquote>" + "\n".join(q_) + "</blockquote>")
+    else:
+        out.append("⚖️ <b>Jazolar:</b> yo'q — toza 👍")
+    if names:
+        out.append(f"✏️ <b>Ism o'zgarishlari · {len(names)}</b>")
+        for x in names:
+            q_ = [f"🕒 {fmt_(x['ts'])}"]
+            if x["old_name"] != x["new_name"]:
+                q_.append(f"👤 {e(x['old_name'] or '?')} → {e(x['new_name'] or '?')}")
+            if (x["old_un"] or "") != (x["new_un"] or ""):
+                q_.append(f"🔹 {'@' + e(x['old_un']) if x['old_un'] else 'yo‘q'} → {'@' + e(x['new_un']) if x['new_un'] else 'yo‘q'}")
+            out.append("<blockquote>" + "\n".join(q_) + "</blockquote>")
+    else:
+        out.append("✏️ <b>Ism o'zgarishlari:</b> yo'q")
+    await msg.reply("\n\n".join(out)[:4000])
 
 
 @dp.message(GROUPS, Command("report", prefix=CMD_PREFIX))
@@ -2358,8 +2740,8 @@ async def cmd_report(msg: Message):
         pass
 
 
-async def need_admin(msg: Message, need_reply=True, right=None):
-    if not await check_right(msg, right):
+async def need_admin(msg: Message, need_reply=True, right=None, mod_ok=False):
+    if not await check_right(msg, right, mod_ok):
         return False
     if need_reply and not msg.reply_to_message:
         await reply_tmp(msg, "↩️ Buyruqni kerakli xabarga <b>javob</b> qilib yozing.", 15)
@@ -2605,7 +2987,7 @@ HELP_TXT = ("📖 <b>{bot} buyruqlari</b>\n\n"
             "├ /about — guruh haqida\n"
             "├ /stats — guruh statistikasi (rasm)\n"
             "└ /report — adminlarga shikoyat (xabarga reply qilib)\n\n"
-            "👮 <b>Adminlar uchun:</b>\n"
+            "👮 <b>Adminlar uchun:</b> <i>(xabarga javob qilib yoki @username / ID bilan)</i>\n"
             "├ /settings — guruh sozlamalari\n"
             "├ /warn · /unwarn — ogohlantirish\n"
             "├ /mute 1h · /unmute — yozishni cheklash\n"
@@ -2614,7 +2996,10 @@ HELP_TXT = ("📖 <b>{bot} buyruqlari</b>\n\n"
             "├ /pin · /unpin — mahkamlash\n"
             "├ /lock 1h · /unlock — guruhni yopish\n"
             "├ /info — a'zo kartochkasi (xabarga reply qilib)\n"
-            "├ /tarix — ism tarixi (xabarga reply qilib)\n"
+            "├ /kick — chiqarish (qaytib kira oladi)\n"
+            "├ /history — a'zo tarixi: jazolar va ism o'zgarishlari\n"
+            "├ /mod · /unmod — moderator tayinlash (guruh egasi)\n"
+            "├ /mods — moderatorlar ro'yxati\n"
             "└ /stat — guruh statistikasi")
 
 
@@ -2919,14 +3304,57 @@ async def call_admins(msg: Message):
 
 
 # ═══════════════════════ Guruh: xabarlarni tekshirish ═══════════════════════
+@dp.edited_message(GROUPS)
+async def guard_edited(msg: Message):
+    """✏️ Tahrirlangan xabar ham tekshiriladi: oddiy xabar keyin reklamaga aylantirilsa — o'chadi."""
+    if not cfg(msg.chat.id)["spam"].get("edit", True):
+        return
+    await guard(msg, edited=True)
+
+
+async def content_check(msg, c, s, u, edited=False):
+    """Xabar mazmuni: havola, reklama, xavfli fayl, so'z, yashirin reklama. O'chirgan bo'lsa True."""
+    chat = msg.chat
+    text = msg.text or msg.caption or ""
+    ents = (msg.entities or []) + (msg.caption_entities or [])
+    reason = None
+    if not edited and s.get("forward") and msg.forward_origin:
+        reason = "uzatilgan xabarlar mumkin emas"
+    own = await own_names(chat.id, c) if (s.get("links") or s.get("ads")) else set()
+    bad_l = [h for h, pth in msg_links(text, ents) if not link_allowed(h, pth, own)] if s.get("links") else []
+    if bad_l:
+        reason = "havola yuborish mumkin emas"
+    elif s.get("ads") and (ar := await ad_reason(msg, text, ents, own)):
+        reason = f"reklama mumkin emas ({ar})"
+    elif s.get("files", True) and (bf := bad_file(msg)):
+        reason = f"xavfli fayl ({bf}) yuborish mumkin emas"
+    elif c["words"] and bad_word(text, c["words"]):
+        reason = "taqiqlangan so'z ishlatildi"
+    elif s.get("hidden", True) and (hr := HD.check_text(text, ent_vis(text, ents))):
+        reason = f"yashirin reklama mumkin emas ({hr})"
+        cnt_add(chat.id, "hidden")
+    if reason:
+        await delete(msg)
+        await warn(msg, f"🛡 {mention(u)}, {reason}" + (" — xabar tahrirlab o'zgartirilgan edi" if edited else "") + ".", sec=20)
+        return True
+    if not edited and s.get("hidden", True) and msg.photo and HD.cv2 is not None:     # 📷 rasm ichidagi QR-kod
+        bg(qr_check(msg, u))
+    return False
+
+
 @dp.message(GROUPS)
-async def guard(msg: Message):
+async def guard(msg: Message, edited=False):
     chat = msg.chat
     u = msg.from_user
     if chat.id not in _cfg_cache:
         register_group(chat)
     c = cfg(chat.id)
     s = c["spam"]
+    if edited:                                       # ✏️ tahrir: faqat mazmun tekshiriladi (hisob, flood, obuna — yo'q)
+        if msg.sender_chat or not u or u.is_bot or await is_admin(chat.id, u.id):
+            return
+        await content_check(msg, c, s, u, edited=True)
+        return
     # 📣 kanal nomidan yozish
     sc = msg.sender_chat
     if sc and sc.id != chat.id:
@@ -2975,29 +3403,8 @@ async def guard(msg: Message):
                 await mute(chat.id, u.id, fm * 60)
                 log_add(chat.id, "mute", u, note=f"flood · {dur_txt(fm * 60)}")
                 return await warn(msg, f"🌊 {mention(u)} juda tez yozyapti — {dur_txt(fm * 60)} jim turadi.")
-        reason = None
-        if s.get("forward") and msg.forward_origin:
-            reason = "uzatilgan xabarlar mumkin emas"
-        elif s.get("links") and (any(e.type in ("url", "text_link") for e in ents) or LINK_RE.search(text)):
-            reason = "havola yuborish mumkin emas"
-        elif s.get("ads") and (any(e.type == "mention" for e in ents) or msg.via_bot or msg.reply_markup):
-            reason = "reklama mumkin emas"
-        elif s.get("mention") and sum(e.type in ("mention", "text_mention") for e in ents) >= 5:
-            reason = "ko'p odamni belgilash mumkin emas"
-        elif c["words"] and bad_word(text, c["words"]):
-            reason = "taqiqlangan so'z ishlatildi"
-        elif s.get("hidden", True) and (hr := HD.check_text(text, ent_vis(text, ents))):
-            reason = f"yashirin reklama mumkin emas ({hr})"
-            cnt_add(chat.id, "hidden")
-        elif s.get("media") and (msg.photo or msg.video or msg.document or msg.animation or msg.sticker):
-            r = q1("SELECT joined FROM members WHERE chat_id=? AND user_id=?", chat.id, u.id)
-            if r and time.time() - (r["joined"] or 0) < 86400:
-                reason = "yangi a'zolar 24 soat media yubora olmaydi"
-        if reason:
-            await delete(msg)
-            return await warn(msg, f"🛡 {mention(u)}, {reason}.", sec=20)
-        if s.get("hidden", True) and msg.photo and HD.cv2 is not None:     # 📷 rasm ichidagi QR-kod
-            bg(qr_check(msg, u))
+        if await content_check(msg, c, s, u):
+            return
         a = c["add"]
         if a["on"]:
             r = q1("SELECT adds FROM members WHERE chat_id=? AND user_id=?", chat.id, u.id)
@@ -4769,7 +5176,7 @@ async def group_view(chat_id, uid=None):
     return {
         "id": chat_id, "name": g["title"], "type": g["type"], "mem": await member_count(chat_id), "uname": g["username"],
         "ph": ph_url("c", chat_id),
-        "spam": c["spam"], "words": c["words"], "fake": {**c["fake"], "dead": k.get("dead", 0)},
+        "spam": c["spam"], "words": c["words"], "allow": c.get("allow") or [], "fake": {**c["fake"], "dead": k.get("dead", 0)},
         "captcha": c["captcha"], "imp": c.get("imp", True), "alert": c.get("alert", True),
         "namew": c.get("namew") or {"on": True, "show": "group"},
         "jlog": c.get("jlog", ""), "wstat": c.get("wstat") or {"on": False, "ch": ""},
@@ -4920,6 +5327,7 @@ def clean_cfg(new, old):
     s = new.get("spam", {})
     c["spam"] = {k: bool(s.get(k, c["spam"][k])) for k in c["spam"]}
     c["words"] = [str(w).strip().lower()[:40] for w in new.get("words", []) if str(w).strip()][:200]
+    c["allow"] = list(dict.fromkeys(x for x in (norm_allow(a) for a in new.get("allow", []) or []) if x))[:50]
     f = new.get("fake", {})
     c["fake"] = {k: bool(f.get(k)) for k in ("on", "nophoto", "newacc", "arabic", "premium")}
     c["fake"]["days"] = int(f.get("days")) if str(f.get("days")) in ("3", "7", "30") else 7
@@ -4979,6 +5387,7 @@ def clean_cfg(new, old):
     c["force"] = {"on": bool(fo.get("on")) and bool(lst), "list": lst, "test": bool(fo.get("test"))}   # kanalsiz yoqilmaydi
     c["imp_names"] = [str(x).strip()[:60] for x in new.get("imp_names", []) if str(x).strip()][:20]
     c["imp_ok"] = list(old.get("imp_ok") or [])
+    c["mods"] = [int(x) for x in (old.get("mods") or []) if str(x).lstrip("-").isdigit()][:30]   # faqat /mod buyrug'i bilan
     c["lang"] = old.get("lang", "uz")
     a = new.get("add", {})
     c["add"] = {"on": bool(a.get("on")), "need": max(1, min(20, int(a.get("need") or 3)))}
@@ -5864,7 +6273,7 @@ async def main():
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
     GCMD = [("help", "📖 Barcha buyruqlar"), ("settings", "⚙️ Guruh sozlamalari (adminlar)"), ("rules", "📜 Guruh qoidalari"), ("me", "👤 Men haqimda"), ("top", "🏆 Haftaning eng faollari"),
-            ("id", "🆔 Profil va ID"), ("stats", "📊 Guruh statistikasi — rasm"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"), ("about", "ℹ️ Guruh haqida"), ("info", "🪪 A'zo kartochkasi (javob qilib, adminlar)"), ("tarix", "✏️ Ism tarixi (javob qilib, adminlar)"),
+            ("id", "🆔 Profil va ID"), ("stats", "📊 Guruh statistikasi — rasm"), ("stat", "📊 Guruh statistikasi (adminlar)"), ("report", "🚩 Adminlarga shikoyat (javob qilib)"), ("about", "ℹ️ Guruh haqida"), ("info", "🪪 A'zo kartochkasi (javob qilib, adminlar)"), ("kick", "👢 Chiqarish (adminlar)"), ("history", "📜 A'zo tarixi (adminlar)"), ("mod", "🛡 Moderator qilish (ega)"), ("mods", "🛡 Moderatorlar"),
             ("warn", "⚠️ Warn (adminlar)"), ("unwarn", "➖ Unwarn (adminlar)"), ("mute", "🔇 Mute: /mute 1h (adminlar)"),
             ("unmute", "🔊 Unmute (adminlar)"), ("ban", "⛔ Ban (adminlar)"), ("unban", "✅ Unban (adminlar)"),
             ("del", "🗑 Xabarni o'chirish (adminlar)"), ("pin", "📌 Mahkamlash (adminlar)"),
@@ -5914,7 +6323,7 @@ async def main():
         pass
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot, allowed_updates=["message", "callback_query", "my_chat_member", "chat_member",
-                                                 "chat_join_request", "inline_query"])
+                                                 "chat_join_request", "inline_query", "edited_message"])
 
 
 logging.getLogger().addHandler(OwnerErrors())
