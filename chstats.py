@@ -712,7 +712,7 @@ def render_group(info, bot_username, logo=None, theme="dark"):
     txt((x0, 66), fit(info["title"], F("b", 46), W - x0 - 640), F("b", 46))
     txt((x0, 126), ("@" + info["username"]) if info.get("username") else "Guruh statistikasi", F("s", 28), fill=MUTED)
     txt((60, 205), "GURUH STATISTIKASI", F("b", 24), fill=ACC2)
-    txt((W - 60, 205), f"Oxirgi 30 kun · {info['from']} — {info['to']}", F("s", 24), fill=MUTED, anchor="ra")
+    txt((W - 60, 205), f"Oxirgi {info.get('days', 30)} kun · {info['from']} — {info['to']}", F("s", 24), fill=MUTED, anchor="ra")
 
     # 🏅 daraja
     lv = group_level(info)
@@ -772,7 +772,7 @@ def render_group(info, bot_username, logo=None, theme="dark"):
     # ➡ eng faol 5 a'zo
     rx0, ry0, ry1 = LW + 40, top, H - 120
     d.rounded_rectangle((rx0, ry0, W - 60, ry1), 28, fill=CARD, outline=LINE, width=2)
-    txt((rx0 + 36, ry0 + 32), "ENG FAOL A'ZOLAR · 30 KUN", F("b", 22), fill=MUTED)
+    txt((rx0 + 36, ry0 + 32), f"ENG FAOL A'ZOLAR · {info.get('days', 30)} KUN", F("b", 22), fill=MUTED)
     tp = info.get("top") or []
     tmx = max([c for _, c in tp] + [1])
     medal = [GOLD, (203, 213, 225), (217, 119, 6), ACC, ACC]

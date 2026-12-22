@@ -768,10 +768,14 @@ class AutoSender:
                 await asyncio.sleep(2)
                 ent = await cl.get_entity(gid if not uname else uname)
             seen = {}
+            dead = set()                                        # 🧹 o'chirilgan akkauntlar (alohida yig'iladi)
 
             async def take(**kw):
                 async for u in cl.iter_participants(ent, **kw):
-                    if getattr(u, "bot", False) or getattr(u, "deleted", False) or u.id in seen:
+                    if getattr(u, "deleted", False):
+                        dead.add(u.id)
+                        continue
+                    if getattr(u, "bot", False) or u.id in seen:
                         continue
                     seen[u.id] = u
                     prog.update(n=len(seen), p=sum(1 for x in seen.values() if getattr(x, "premium", False)))
@@ -793,7 +797,7 @@ class AutoSender:
                 return {"ok": False, "error": "A'zolar ro'yxati yashirilgan — guruh sozlamalarida «A'zolarni yashirish» o'chiq bo'lishi kerak"}
             part = bool(full and len(seen) < full * 0.97) if chan else False
             return {"ok": True, "total": len(seen), "prem": len(found), "list": found, "acc": acc["name"], "part": part,
-                    "full": full}
+                    "full": full, "dead": sorted(dead)}
         except _errs("ChatAdminRequiredError", "ChannelPrivateError"):
             return {"ok": False, "error": "A'zolar ro'yxati yopiq (kanal yoki a'zolari yashirilgan guruh)"}
         except _errs("FloodWaitError") as e:

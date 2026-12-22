@@ -619,9 +619,10 @@ STRANGE = re.compile(r"[؀-ۿݐ-ݿ一-鿿぀-ヿ가-힯฀-๿]")
 URL_RE = re.compile(r"(?:https?://)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})(/[^\s]*)?", re.I)
 TG_HOSTS = ("t.me", "telegram.me", "telegram.dog")
 # oddiy matnda: http/www bilan yoki ma'lum domen oxiri bilan (aks holda «ok.men» kabi so'zlar havola deb o'ylanardi)
-TEXT_URL_RE = re.compile(r"(?:https?://|www\.)[^\s]+|\b(?:[a-z0-9-]+\.)+(?:com|ru|uz|net|org|me|io|info|xyz|site|online|shop|store|app|"
+TEXT_URL_RE = re.compile(r"(?:https?://|www\.)[^\s]+|(?<![@\w.])\b(?:[a-z0-9-]+\.)+(?:com|ru|uz|net|org|me|io|info|xyz|site|online|shop|store|app|"
                          r"link|top|pro|club|biz|cc|co|tv|ly|gg|to|su|kz|tj|kg|tk|ml|ga|cf|gq|live|fun|space|website|click|"
                          r"dog|news|tech|ai|dev)(?:/[^\s]*)?\b", re.I)
+SAFE_INLINE = {"gif", "pic", "vid"}              # ruxsat: faqat @gif, @pic, @vid (GIF, rasm, video qidiruv)
 _uname_kind = {}                       # username -> (vaqt, "user" | "chat" | "bot" | "?")
 
 
@@ -666,7 +667,7 @@ async def own_names(chat_id, c):
 
 
 def msg_links(text, ents):
-    """Xabardagi barcha havolalar: (host, birinchi yo'l qismi)."""
+    """Xabardagi barcha havolalar: (host, birinchi yo'l qismi, ikkinchi qismi)."""
     out, raw = [], []
     for e in ents or []:
         if e.type == "text_link" and e.url:
@@ -682,13 +683,15 @@ def msg_links(text, ents):
         if not m:
             continue
         host = m.group(1).lower().removeprefix("www.")
-        path = (m.group(2) or "").strip("/").split("/")[0].split("?")[0].lower()
-        out.append((host, path))
+        segs = (m.group(2) or "").strip("/").split("?")[0].split("/")
+        out.append((host, segs[0].lower(), segs[1] if len(segs) > 1 else ""))
     return out
 
 
-def link_allowed(host, path, own):
+def link_allowed(host, path, own, seg2="", chat_id=None):
     if host in TG_HOSTS:
+        if path == "c":                                  # t.me/c/<id>/… — faqat shu guruhning o'z xabariga havola qoladi
+            return bool(chat_id) and seg2 == str(abs(chat_id))[3:]
         return path.lstrip("@") in own or (path.startswith("+") and path in own)
     return host in own or any(host.endswith("." + d) for d in own if "." in d)
 
@@ -717,7 +720,7 @@ async def uname_kind(un):
 
 async def ad_reason(msg, text, ents, own):
     """Reklama bo'lsa — sababini qaytaradi. Oddiy odamni @ bilan chaqirish reklama emas."""
-    if msg.via_bot and (msg.via_bot.username or "").lower() not in own:
+    if msg.via_bot and (msg.via_bot.username or "").lower() not in own | SAFE_INLINE:
         return "boshqa bot orqali reklama"
     if msg.reply_markup and getattr(msg.reply_markup, "inline_keyboard", None):
         return "tugmali reklama xabar"
@@ -1142,8 +1145,9 @@ async def jrjob_loop():
         await asyncio.sleep(600)
 
 
-async def pscan_run(uid, gid):
-    st = _pscan[gid]
+async def helper_scan(gid, st):
+    """🤖 Yordamchi akkaunt guruhga kirib, barcha a'zolarni ko'rib chiqadi (Premium va o'chirilgan akkauntlar),
+    keyin chiqib ketadi. Navbat bilan ishlaydi. → natija dict (ok, total, prem, list, dead, …)."""
     async with _pscan_sem:
         st["q"] = False
         g = get_group(gid)
@@ -1189,6 +1193,12 @@ async def pscan_run(uid, gid):
                     pass
             if r.get("ok") or not r.get("retry"):          # akkauntga bog'liq xato bo'lsa — keyingi yordamchi
                 break
+    return r
+
+
+async def pscan_run(uid, gid):
+    st = _pscan[gid]
+    r = await helper_scan(gid, st)
     if r.get("ok"):
         now = time.time()
         ids = []
@@ -1287,6 +1297,39 @@ async def delete(msg, spam=True):
         return True
     except Exception:
         return False
+
+
+_own_ch = {}                                         # (guruh, kanal) -> (vaqt, egasinikimi)
+
+
+async def owner_channel(chat_id, ch, c=None):
+    """Bu kanal guruh egasinikimi? Ulangan kanal, majburiy obuna kanallari, ruxsat ro'yxati
+    yoki guruh egasi o'sha kanalning egasi/admini bo'lsa — ha."""
+    c = c or cfg(chat_id)
+    if ch.id == await linked_channel(chat_id):
+        return True
+    un = (getattr(ch, "username", None) or "").lower()
+    if un and un in (c.get("allow") or []):
+        return True
+    for f in (c.get("force") or {}).get("list") or []:
+        fid = str(f.get("id", ""))
+        if fid == str(ch.id) or (un and fid.lstrip("@").lower() == un) or (un and str(f.get("username", "")).lower() == un):
+            return True
+    k = (chat_id, ch.id)
+    hit = _own_ch.get(k)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[1]
+    res = False
+    try:
+        await admin_list(chat_id)
+        owner = next((m.user.id for m in (_rights.get(chat_id) or {}).values() if m.status == ChatMemberStatus.CREATOR), None)
+        if owner:
+            m = await bot.get_chat_member(ch.id, owner)               # bot kanalda admin bo'lsagina ishlaydi
+            res = m.status in (ChatMemberStatus.CREATOR, ChatMemberStatus.ADMINISTRATOR)
+    except Exception:
+        res = False
+    _own_ch[k] = (time.time(), res)
+    return res
 
 
 async def linked_channel(chat_id):
@@ -1954,7 +1997,8 @@ async def resolve_target(msg):
         return None, rest, None
     for e in msg.entities or []:                               # ism ustiga bosib belgilangan (username'siz) odam
         if e.type == "text_mention" and e.user:
-            return e.user, (msg.text[e.offset + e.length:] or "").strip(), None
+            t16 = (msg.text or "").encode("utf-16-le")      # Telegram o'rinlarni UTF-16 da beradi (emoji 2 birlik)
+            return e.user, t16[(e.offset + e.length) * 2:].decode("utf-16-le", "ignore").strip(), None
     uid = None
     if tok.lstrip("-").isdigit():
         uid = int(tok)
@@ -2001,6 +2045,9 @@ async def admin_target(msg: Message, right="can_restrict_members", allow_admin=F
         return None, rest
     if not t:
         await reply_tmp(msg, TARGET_HELP.format(c=html.escape(cmd)))
+        return None, rest
+    if not hasattr(t, "first_name") and right == "can_restrict_members" and cmd.lstrip("/.") not in ("ban",):
+        await reply_tmp(msg, "ℹ️ Bu xabar kanal nomidan yozilgan — kanalni faqat <b>/ban</b> bilan bloklash mumkin.")
         return None, rest
     if hasattr(t, "first_name") and not allow_admin and await is_admin(msg.chat.id, t.id):
         await reply_tmp(msg, "🙅 Adminga bu buyruqni qo'llab bo'lmaydi.", 15)
@@ -2574,10 +2621,14 @@ async def name_changed(chat, u, old_name, old_un):
 
 
 def group_stats_info(cid):
-    """👥 Guruh rasmi uchun ma'lumot: oxirgi 30 kun (bot bazasidan)."""
+    """👥 Guruh rasmi uchun ma'lumot: so'nggi ~1 oy (bot bazasidan).
+    Xabarlar haftalab saqlanadi, shuning uchun davr 4 hafta oldingi dushanbadan bugungacha — hamma raqam shu davr uchun."""
     g = get_group(cid)
     g = dict(g) if g else {}
-    t30 = time.time() - 30 * 86400
+    now_ = datetime.now(TZ)
+    d_from = (now_ - timedelta(weeks=4, days=now_.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    t30 = d_from.timestamp()
+    ndays = (now_.date() - d_from.date()).days + 1
     wks = [week_key(i) for i in range(7, -1, -1)]
     act = {r["week"]: r["n"] for r in q(f"SELECT week, SUM(cnt) n FROM activity WHERE chat_id=? AND week IN ({','.join('?' * 8)}) "
                                         "GROUP BY week", cid, *wks)}
@@ -2595,10 +2646,10 @@ def group_stats_info(cid):
     return {"title": g.get("title") or "", "username": g.get("username"), "members": g.get("mem") or 0,
             "delta": joins - leaves, "msgs": sum(act.get(w, 0) for w in w4),
             "active": q1("SELECT COUNT(*) n FROM members WHERE chat_id=? AND seen>=? AND msgs>0", cid, t30)["n"],
-            "joins": joins, "leaves": leaves, "spam": sum(series(cid, "spam", 30)),
+            "joins": joins, "leaves": leaves, "spam": sum(series(cid, "spam", ndays)),
             "weeks": weeks, "top": [(r["name"] or "?", r["c"]) for r in top],
             "since": datetime.fromtimestamp(since, TZ).strftime("%d.%m.%Y"),
-            "from": (datetime.now(TZ) - timedelta(days=30)).strftime("%d.%m.%Y"), "to": datetime.now(TZ).strftime("%d.%m.%Y")}
+            "from": d_from.strftime("%d.%m.%Y"), "to": now_.strftime("%d.%m.%Y"), "days": ndays}
 
 
 _gst_last = {}
@@ -2624,7 +2675,7 @@ async def cmd_gstats(msg: Message):
     e = html.escape
     lv = chstats.GLV[chstats.group_level(info)]
     dl = info["delta"]
-    cap = (f"📊 <b>{e(info['title'])}</b> — oxirgi 30 kun\n\n"
+    cap = (f"📊 <b>{e(info['title'])}</b> — {info['from']} — {info['to']} ({info['days']} kun)\n\n"
            f"<blockquote>👥 A'zolar: <b>{N_(info['members'])}</b>" + (f" ({'+' if dl >= 0 else ''}{N_(dl)})" if dl else "")
            + f"\n🏅 Daraja: <b>{lv}</b>\n💬 Xabarlar: <b>{N_(info['msgs'])}</b>\n🔥 Faol a'zolar: <b>{N_(info['active'])}</b>"
            + (f"\n🏆 Eng faol: {e(info['top'][0][0])} — {N_(info['top'][0][1])} ta xabar" if info["top"] else "")
@@ -3343,7 +3394,7 @@ async def content_check(msg, c, s, u, edited=False):
     if not edited and s.get("forward") and msg.forward_origin:
         reason = "uzatilgan xabarlar mumkin emas"
     own = await own_names(chat.id, c) if (s.get("links") or s.get("ads")) else set()
-    bad_l = [h for h, pth in msg_links(text, ents) if not link_allowed(h, pth, own)] if s.get("links") else []
+    bad_l = [h for h, pth, s2 in msg_links(text, ents) if not link_allowed(h, pth, own, s2, chat.id)] if s.get("links") else []
     if bad_l:
         reason = "havola yuborish mumkin emas"
     elif s.get("ads") and (ar := await ad_reason(msg, text, ents, own)):
@@ -3377,17 +3428,30 @@ async def guard(msg: Message, edited=False):
             return
         await content_check(msg, c, s, u, edited=True)
         return
-    # 📣 kanal nomidan yozish
+    # 📣 kanal nomidan yozish — kanal avtomatik bloklanadi (guruh egasining kanali bundan mustasno)
     sc = msg.sender_chat
     if sc and sc.id != chat.id:
-        if msg.is_automatic_forward or sc.id == await linked_channel(chat.id) or not s.get("chan", True):
+        if msg.is_automatic_forward or not s.get("chan", True) or await owner_channel(chat.id, sc, c):
             return
         await delete(msg)
         try:
-            m = await bot.send_message(chat.id, "📣 Kanal nomidan yozish mumkin emas — o'z profilingizdan yozing.")
-            bg(later_delete(chat.id, m.message_id, 20))
+            await bot.ban_chat_sender_chat(chat.id, sc.id)
+            banned = True
+        except Exception:
+            banned = False
+        try:
+            un_ = getattr(sc, "username", None)
+            title = html.escape(getattr(sc, "title", None) or (("@" + un_) if un_ else "Kanal"))
+            m = await bot.send_message(
+                chat.id, (f"📢 <b>«{title}»</b> kanali nomidan yozish mumkin emas — kanal bloklandi.\n"
+                          "O'z profilingizdan yozing." if banned else
+                          f"📢 <b>«{title}»</b> kanali nomidan yozish mumkin emas — o'z profilingizdan yozing."),
+                reply_markup=mod_kb("↩️ Blokdan chiqarish", f"md:unbanch:{sc.id}") if banned else None)
+            bg(later_delete(chat.id, m.message_id, 300))
         except Exception:
             pass
+        if banned:
+            cnt_add(chat.id, "chanban")
         return
     if not u or sc or u.id == BOT_ID or u.is_bot and u.id == 136817688:
         return
@@ -3809,32 +3873,62 @@ _cleaning = set()
 
 
 async def clean_dead(chat_id, report_to):
+    """🧹 O'chirilgan akkauntlarni chiqarish. Yordamchi akkaunt bo'lsa — guruhdagi HAMMA a'zo tekshiriladi;
+    bo'lmasa — faqat bot ko'rgan (guruhda yozgan) a'zolar."""
     if chat_id in _cleaning:
         return
     _cleaning.add(chat_id)
     n = checked = 0
+    full_scan = False
+    note = ""
     try:
-        for r in q("SELECT user_id FROM members WHERE chat_id=? ORDER BY seen ASC LIMIT 3000", chat_id):
-            try:
-                m = await bot.get_chat_member(chat_id, r["user_id"])
-            except Exception:
-                continue
-            checked += 1
-            if m.status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
-                ex("DELETE FROM members WHERE chat_id=? AND user_id=?", chat_id, r["user_id"])
-            elif not m.user.first_name and m.status == ChatMemberStatus.MEMBER:
-                try:
-                    await bot.ban_chat_member(chat_id, r["user_id"])
-                    await bot.unban_chat_member(chat_id, r["user_id"], only_if_banned=True)
-                    ex("DELETE FROM members WHERE chat_id=? AND user_id=?", chat_id, r["user_id"])
-                    n += 1
-                except Exception:
-                    pass
-            await asyncio.sleep(0.05)
-        cnt_add(chat_id, "dead", n)
         g = get_group(chat_id)
-        await bot.send_message(report_to, f"🧹 <b>{html.escape(g['title'])}</b>: {checked} ta a'zo tekshirildi, "
-                                          f"<b>{n} ta</b> o'chirilgan akkaunt chiqarildi.")
+        dead_ids = []
+        if UB and helper_accs() and g and g["type"] != "channel":
+            st = {"run": True, "q": True}
+            r = await helper_scan(chat_id, st)
+            if r.get("ok"):
+                full_scan = True
+                dead_ids = r.get("dead") or []
+                checked = (r.get("total") or 0) + len(dead_ids)
+            else:
+                note = f"\n⚠️ To'liq tekshiruv bo'lmadi: {html.escape(r.get('error') or 'xato')} — faqat bot ko'rgan a'zolar tekshirildi."
+        if full_scan:
+            for uid in dead_ids:
+                try:
+                    await bot.ban_chat_member(chat_id, uid)
+                    await bot.unban_chat_member(chat_id, uid, only_if_banned=True)
+                    ex("DELETE FROM members WHERE chat_id=? AND user_id=?", chat_id, uid)
+                    n += 1
+                except Exception as e:
+                    log.info("o'lik %s/%s: %s", chat_id, uid, e)
+                await asyncio.sleep(0.05)
+        else:
+            for r_ in q("SELECT user_id FROM members WHERE chat_id=? ORDER BY seen ASC LIMIT 3000", chat_id):
+                try:
+                    m = await bot.get_chat_member(chat_id, r_["user_id"])
+                except Exception:
+                    continue
+                checked += 1
+                if m.status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
+                    ex("DELETE FROM members WHERE chat_id=? AND user_id=?", chat_id, r_["user_id"])
+                elif not m.user.first_name and m.status in (ChatMemberStatus.MEMBER, ChatMemberStatus.RESTRICTED):
+                    try:
+                        await bot.ban_chat_member(chat_id, r_["user_id"])
+                        await bot.unban_chat_member(chat_id, r_["user_id"], only_if_banned=True)
+                        ex("DELETE FROM members WHERE chat_id=? AND user_id=?", chat_id, r_["user_id"])
+                        n += 1
+                    except Exception:
+                        pass
+                await asyncio.sleep(0.05)
+            if not note:
+                note = "\nℹ️ Faqat bot ko'rgan (guruhda yozgan) a'zolar tekshirildi."
+        cnt_add(chat_id, "dead", n)
+        await bot.send_message(report_to, f"🧹 <b>{html.escape(g['title'] if g else '')}</b>: {checked} ta a'zo tekshirildi"
+                                          f"{' (hammasi)' if full_scan else ''}, <b>{n} ta</b> o'chirilgan akkaunt chiqarildi."
+                                          + note)
+    except Exception as e:
+        log.warning("clean_dead %s: %r", chat_id, e)
     finally:
         _cleaning.discard(chat_id)
 
@@ -5117,6 +5211,17 @@ async def gadm_loop():
     await asyncio.sleep(60)
     while True:
         try:
+            for r in q("SELECT chat_id FROM groups WHERE active=1"):       # 🔌 bot hali guruhdami?
+                try:
+                    me_ = await bot.get_chat_member(r["chat_id"], BOT_ID)
+                    if me_.status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
+                        ex("UPDATE groups SET active=0 WHERE chat_id=?", r["chat_id"])
+                        continue
+                except Exception as e:
+                    if any(w in str(e).lower() for w in ("kicked", "not found", "not a member", "deactivated", "forbidden")):
+                        ex("UPDATE groups SET active=0 WHERE chat_id=?", r["chat_id"])
+                        continue
+                await asyncio.sleep(0.1)
             for r in q("SELECT chat_id FROM groups WHERE active=1"):
                 c = _admins.get(r["chat_id"])
                 if not c or time.time() - c[0] > 900:
@@ -5680,7 +5785,7 @@ async def api_owner_state(request, user, body):
     n = lambda sql, *a: q1(sql, *a)["n"]
     groups = [{"id": r["chat_id"], "name": r["title"], "type": r["type"], "mem": r["mem"], "active": r["active"],
                "ph": ph_url("c", r["chat_id"]),
-               "added": r["added"] * 1000} for r in q("SELECT * FROM groups ORDER BY mem DESC LIMIT 300")]
+               "added": (r["added"] or 0) * 1000} for r in q("SELECT * FROM groups ORDER BY mem DESC LIMIT 300")]
     return jres({"ok": True, "stats": {
         "users": n("SELECT COUNT(*) n FROM users"), "users_today": n("SELECT COUNT(*) n FROM users WHERE first_seen>=?", t0),
         "blocked": n("SELECT COUNT(*) n FROM users WHERE blocked=1"),
@@ -6350,7 +6455,7 @@ async def main():
                                          f"{'' if HAS_VOLUME else chr(10) + '⚠️ Volume ulanmagan — ma’lumotlar o‘chishi mumkin!'}")
     except Exception:
         pass
-    await bot.delete_webhook(drop_pending_updates=True)
+    await bot.delete_webhook(drop_pending_updates=False)   # Redeploy paytidagi xabarlar (masalan, botni chiqarish) yo'qolmasin
     await dp.start_polling(bot, allowed_updates=["message", "callback_query", "my_chat_member", "chat_member",
                                                  "chat_join_request", "inline_query", "edited_message"])
 
